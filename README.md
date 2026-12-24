@@ -6,62 +6,89 @@ Play it live at: https://phred.boppers.net/harrys-burrow-3d/
 
 ## How to run locally
 
-This is a single static HTML file. The easiest way to run it is with any local static server:
+There is nothing to build, but the game needs a local web server, because browsers block the 3D model files when `index.html` is opened directly:
 
 ```bash
-cd web_content/harrys-burrow-3d
+cd harrys-burrow-3d
 python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-Or open `index.html` directly in a modern browser.
+The 3D models add up to about 105 MB. On a slow connection you can start playing with simple stand-in shapes, and the real wombat and Harry appear as soon as they have loaded.
+
+## How to play
+
+1. Press `Q` to sniff out the nearest item on the BopList. A marker shows through the dirt, and the hint at the bottom of the screen says which keys lead there, such as `3×D · 2×W · 4×K (down)`.
+2. Dig your way to it and pick it up with `Space`.
+3. Carry it back to Harry. Walking up next to him hands it over.
+4. Deliver everything on the list to finish the level. There are six levels.
+
+If thieves get away with something Harry still needs, the level is lost and you can retry it with the score you started it with.
 
 ## Controls
 
 | Key | Action |
 |-----|--------|
-| `W` / `A` / `S` / `D` or arrows | Move north / west / south / east |
-| `I` / `K` or `PgUp` / `PgDn` | Move up / down a layer |
-| `Space` | Pick up / drop an item or dirt cube |
+| `W` / `A` / `S` / `D` or arrows | Walk, or dig sideways when underground. Hold to keep going |
+| `K` or `PgDn` | Dig down / go down a layer |
+| `I` or `PgUp` | Climb or dig up a layer |
+| `Space` | Pick up / drop an item or dirt cube, or shake an item out of a nearby tree |
 | `P` | Stash item in pouch / take item out |
 | `Shift` + direction | Push a chain of up to 6 rocks, dirt cubes, or found items |
-| Camera panel | Toggle "Follow AI Wombat" to swap the camera target |
+| `V` or the View button | Change the view |
+| Scroll wheel or pinch | Zoom, moving on from one view to the next |
+| Mouse drag | Look around |
+| `H` | Show / hide the key help |
+| Follow AI wombat button | Watch the other wombat instead of yours |
 
 | Ability | Effect |
 |---------|--------|
+| `Q` | Sniff out the nearest item on the list |
 | `E` | Drop a cube-shaped poop wall behind you |
-| `Q` | Sniff radar — points to the nearest item |
 | `R` | Call Harry back when he wanders off |
+
+## Views
+
+| View | What you see |
+|------|--------------|
+| Overhead (the default) | The yard from above. Zoom out to see all of it |
+| Third person | From just behind and above the wombat |
+| First person | Through the wombat's eyes |
+
+Directions always follow the view: `W` goes the way you are looking. In the third and first person views, `←` and `→` turn you left and right instead of walking sideways.
+
+When the wombat is underground, everything above it turns see-through in the overhead and third person views, and its own tunnels show up as bright paths. In first person the tunnels are solid, lit by a headlamp.
 
 ## Core mechanics
 
-- **Sky layer**: the wombat and Harry start above the grass and can walk around without digging.
-- **Digging**: press `K` to drop to the grass, then dig down through dirt. Each full block is made of 1/4-size cubes; digging it spawns 4 small dirt cubes in the cardinal neighbor cells.
-- **Items**: retrieve the objects on Harry's BopList and bring them back to him.
+- **Grass layer**: the wombat and Harry start on the grass and can walk around without digging.
+- **Digging**: press `K` to dig down. Each full block is made of 1/4-size cubes, and digging one throws out 4 small dirt cubes: onto the grass around the hole, or behind you in a tunnel.
+- **Climbing**: wombats grip the walls, so you never fall down a shaft and can always climb or dig back up.
+- **Items**: retrieve the objects on Harry's BopList and bring them back to him. He takes only one of each and turns down spares.
 - **Pouch**: wombats can stash one item in their pouch, so you can carry two items at once.
 - **Pushing**: hold `Shift` + direction to push a chain of up to 6 rocks, dirt cubes, or found items. Boulders and poop walls stop the chain.
-- **Harry**: he gets bored and wanders, but now also picks his own projects — building towers, building ramps, chasing the AI wombat, or just wandering. He is not very aware and can fall into holes. Build dirt-cube walls around holes to keep him safe.
+- **Harry**: he gets bored and wanders, but also picks his own projects — building towers, building ramps, chasing the AI wombat, or just wandering. He is not very aware and can fall into holes, and he can't get out by himself: the marker and hint lead you to him, and bumping into him boosts him back up. Fill in your holes, or wall them off with dirt cubes, to keep him safe.
 - **Filling holes**: drop or push a dirt cube into a dug surface hole to patch it.
-- **Trees**: some items are hidden in trees; build a ramp of dirt cubes to reach them. Trees use a realistic glTF model.
-- **Models**: Harry uses a full-body GLB model (`models/harry/old_man_cartoon.glb`), trees use a glTF model (`models/tree/tree.gltf`), and the wombat uses an STL model (`models/wombat/wombat.stl`, 25 MB). Rocks, dirt cubes, items, and poop walls remain procedural.
-- **Boulders**: large 2×2 rocks that cannot be pushed; they fall if you dig out everything underneath them.
+- **Thieves**: from level 2 on, Harry sometimes leaves the yard and animals come for whatever you have dug up and left lying around. Get right next to a thief to chase it off (+25 points). They flee when Harry comes back, so press `R` to call him, or slow them down with poop walls.
+- **Trees**: some items are caught in trees. Stand near the trunk and press `Space` to shake them loose.
+- **Rocks and boulders**: both fall when you dig out everything underneath them. Boulders are 2×2 and cannot be pushed.
 - **AI wombat**: a second autonomous wombat roams the map collecting rocks and occasionally dropping blue poop walls that only it can move.
 
 ## Deployment
 
-The live version is deployed by copying the game file and the `models/` directory:
+The live version is deployed by copying the game file together with the `lib/` and `models/` directories:
 
 ```bash
 cp index.html README.md CLAUDE.md ~/phred.boppers.net/harrys-burrow-3d/
-cp -r models/ ~/phred.boppers.net/harrys-burrow-3d/
+cp -r lib models ~/phred.boppers.net/harrys-burrow-3d/
 ```
 
 No build step is required.
 
 ## Tech notes
 
-- Single-file HTML/CSS/JS using Three.js loaded from a CDN.
+- Single-file HTML/CSS/JS using Three.js loaded from a CDN, plus the bundled `lib/STLLoader.js`.
 - No external build tools or bundlers.
-- Loaded GLB/glTF models for the wombat, Harry, and trees (see `models/`).
+- Models: Harry uses a full-body GLB model (`models/harry/old_man_cartoon.glb`), trees use a glTF model (`models/tree/tree.gltf`), and both wombats use an STL model (`models/wombat/wombat.stl`). The wombat and tree models are simplified as they load, to keep the game smooth.
 - Rocks, dirt cubes, items, boulders, and poop walls are procedural.
 - All sounds are synthesized in the browser.

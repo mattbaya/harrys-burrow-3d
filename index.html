@@ -35,23 +35,40 @@
       height: 100%;
     }
     #ui {
-      position: relative;
-      flex: 0 0 auto;
-      padding: 10px 10px 0;
+      position: absolute;
+      inset: 0;
+      padding: 10px;
       display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      justify-content: center;
+      justify-content: space-between;
+      align-items: flex-start;
       pointer-events: none;
       z-index: 10;
     }
+    .col { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; width: 210px; }
+    .col.right { align-items: flex-end; }
+    .rows { font-size: 0.8rem; line-height: 1.5; }
+    .rows b { color: var(--accent); }
+    button.small { font-size: 0.75rem; padding: 4px 8px; margin-top: 4px; cursor: pointer; border-radius: 4px; border: none; background: var(--accent); color: #221a10; font-weight: bold; pointer-events: auto; }
+    #hint {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 90vw;
+      padding: 10px 18px;
+      background: rgba(20, 15, 10, 0.85);
+      border-radius: 8px;
+      font-size: 1rem;
+      text-align: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #hint:empty { display: none; }
     .panel {
-      background: rgba(45, 36, 26, 0.92);
+      background: rgba(45, 36, 26, 0.82);
       border: 2px solid #5c4a32;
       border-radius: 8px;
       padding: 8px 12px;
-      pointer-events: auto;
-      max-width: 320px;
     }
     .panel h3 { margin: 0 0 6px; font-size: 0.85rem; color: var(--accent); text-transform: uppercase; }
     #boplist { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -95,7 +112,7 @@
     }
     #message {
       position: absolute;
-      top: 50%;
+      top: 22%;
       left: 50%;
       transform: translate(-50%, -50%);
       background: rgba(0,0,0,0.75);
@@ -111,9 +128,9 @@
     #message.show { opacity: 1; }
     #loading {
       position: absolute;
-      top: 50%;
+      bottom: 70px;
       left: 50%;
-      transform: translate(-50%, -50%);
+      transform: translateX(-50%);
       color: var(--accent);
       font-size: 1.2rem;
       z-index: 30;
@@ -139,67 +156,57 @@
   <div id="loading">Loading 3D wombat...</div>
   <div id="errorBox"></div>
   <div id="gameContainer"></div>
-  <div id="message"></div>
+  <div id="message" role="status"></div>
 
-  <div id="ui">
-    <div class="panel">
-      <h3>Harry</h3>
-      <div id="harryProjectStatus" style="font-size:0.8rem;">Harry is watching</div>
+  <div id="ui" inert>
+    <div class="col">
+      <div class="panel">
+        <h3>Level <span id="levelNum">1</span></h3>
+        <div id="boplist"></div>
+      </div>
+      <div class="panel rows">
+        <div><b>Carrying</b> <span id="carryPanel">—</span></div>
+        <div><b>Pouch</b> <span id="pouchPanel">—</span></div>
+        <div><b>Depth</b> <span id="depthNum">on the grass</span></div>
+        <div><b>Score</b> <span id="score">0</span></div>
+      </div>
     </div>
-    <div class="panel">
-      <h3>Boplist</h3>
-      <div id="boplist"></div>
-    </div>
-    <div class="panel">
-      <h3>Controls</h3>
-      <div class="ability"><span class="key">W / Up</span><span class="name">Forward (screen-up)</span></div>
-      <div class="ability"><span class="key">S / Down</span><span class="name">Backward (screen-down)</span></div>
-      <div class="ability"><span class="key">A / Left</span><span class="name">Left (screen-left)</span></div>
-      <div class="ability"><span class="key">D / Right</span><span class="name">Right (screen-right)</span></div>
-      <div class="ability"><span class="key">I / PgUp</span><span class="name">Up a layer</span></div>
-      <div class="ability"><span class="key">K / PgDn</span><span class="name">Down a layer</span></div>
-      <div class="ability"><span class="key">Space</span><span class="name">Pick up / drop item or cube</span></div>
-      <div class="ability"><span class="key">Shift + direction</span><span class="name">Push chain of up to 6 objects</span></div>
-      <div class="ability"><span class="key">P</span><span class="name">Stash item in pouch / take item out</span></div>
-    </div>
-    <div class="panel">
-      <h3>Pouch</h3>
-      <div id="pouchPanel" style="font-size:0.9rem;">— empty —</div>
-    </div>
-    <div class="panel">
-      <h3>Abilities</h3>
-      <div class="ability"><span class="key">E</span><span class="name">Poop Wall</span><span id="poopReady" class="ready">READY</span></div>
-      <div class="ability"><span class="key">Q</span><span class="name">Sniff Radar</span><span id="sniffReady" class="ready">READY</span></div>
-      <div class="ability"><span class="key">R</span><span class="name">Call Harry</span><span id="callReady" class="ready">READY</span></div>
-    </div>
-    <div class="panel">
-      <h3>Status</h3>
-      <div style="font-size:0.75rem;">Level: <span id="levelNum">1</span></div>
-      <div style="font-size:0.75rem;">Depth: <span id="depthNum">surface</span></div>
-      <div style="font-size:0.75rem;">Score: <span id="score">0</span></div>
-      <div style="font-size:0.75rem;" id="harryStatus">Harry is watching</div>
-    </div>
-    <div class="panel">
-      <h3>AI Wombat</h3>
-      <div id="aiStatus" style="font-size:0.8rem;">Thinking...</div>
-    </div>
-    <div class="panel">
-      <h3>Camera</h3>
-      <button id="followAiBtn" style="font-size:0.75rem; padding:4px 8px; cursor:pointer; border-radius:4px; border:none; background:var(--accent); color:#221a10; font-weight:bold;">Follow AI Wombat</button>
+    <div class="col right">
+      <div class="panel rows">
+        <div><b>Harry</b> <span id="harryStatus">Wandering</span></div>
+        <div><b>AI wombat</b> <span id="aiStatus">Thinking...</span></div>
+        <button id="viewBtn" class="small">View: Overhead (V)</button>
+        <button id="followAiBtn" class="small">Follow AI wombat</button>
+      </div>
+      <div class="panel">
+        <div class="ability"><span class="key">Q</span><span class="name">Sniff</span><span id="sniffReady" class="ready">READY</span></div>
+        <div class="ability"><span class="key">E</span><span class="name">Poop wall</span><span id="poopReady" class="ready">READY</span></div>
+        <div class="ability"><span class="key">R</span><span class="name">Call Harry</span><span id="callReady" class="ready">READY</span></div>
+      </div>
+      <div class="panel" id="helpPanel">
+        <div class="ability"><span class="key">WASD</span><span class="name">Walk / dig sideways</span></div>
+        <div class="ability"><span class="key">K / I</span><span class="name">Dig down / climb up</span></div>
+        <div class="ability"><span class="key">Space</span><span class="name">Pick up / drop</span></div>
+        <div class="ability"><span class="key">P</span><span class="name">Pouch in / out</span></div>
+        <div class="ability"><span class="key">Shift+</span><span class="name">Push objects</span></div>
+        <div class="ability"><span class="key">V</span><span class="name">Change view</span></div>
+        <div class="ability hidden" id="turnHelp"><span class="key">← →</span><span class="name">Turn left / right</span></div>
+        <div class="ability"><span class="key">Mouse</span><span class="name">Drag look, scroll zoom</span></div>
+        <div class="ability"><span class="key">H</span><span class="name">Hide this help</span></div>
+      </div>
     </div>
   </div>
+  <div id="hint"></div>
 
   <div id="overlay">
     <h2>Harry's Burrow Rescue 3D</h2>
     <p>
-      Dig down through the 3D dirt blocks, find Harry's buried treasures, and haul them back up to his wheelbarrow.
-      Every block you dig becomes a small dirt cube you can push out of the way or up to the surface.
-      Harry checks each item off his Boplist — but if he wanders off, sneaky animals will steal anything left unattended!
-      Push rocks to the surface to build walls, or drop cube-shaped poop walls to block thieves.
+      Harry's treasures are buried under the yard. Sniff them out, dig down, and bring everything on his Boplist back to him.
     </p>
-    <p><strong>Controls:</strong> WASD or arrows move camera-relative (W is always toward the top of your screen) • I/K or PgUp/PgDn to change layer • Space to pick up/drop items &amp; dirt cubes • Shift + direction to push a chain of up to 6 objects • P to stash in pouch • Use the Abilities panel for poop wall, sniff radar, and calling Harry • Use the Camera panel to follow the AI wombat</p>
-    <p>Drag mouse to rotate camera • Scroll to zoom</p>
-    <button id="startBtn">Start Digging</button>
+    <p><b>Q</b> sniff for the nearest item &bull; <b>WASD</b> or arrows to walk and dig &bull; <b>K</b> dig down &bull; <b>I</b> climb up &bull; <b>Space</b> pick up and drop</p>
+    <p><b>V</b> or the scroll wheel changes the view: overhead, third person behind the wombat, or first person through its eyes. Drag to look around.</p>
+    <p>When you're underground, the dirt above you turns see-through. Watch out for holes: Harry falls in them, and thieves turn up when he wanders off.</p>
+    <button id="startBtn" autofocus>Start Digging</button>
   </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -230,7 +237,7 @@ const SKY = 0;
 const SURFACE = 1;
 const BEDROCK_LAYER = LAYERS - 1;
 const SURFACE_Y = BLOCK;
-const SUBFLOOR_Y = -15;
+const SUBFLOOR_Y = SURFACE_Y - LAYERS * BLOCK - 1; // just below the bedrock layer
 
 const AIR = 0;
 const DIRT = 1;
@@ -238,13 +245,15 @@ const ROCK = 2;
 const BEDROCK = 3;
 
 let scene, camera, renderer, clock;
+let hemi, sun, lamp, meadow;
 let state = 'title';
 let levelIndex = 0;
 let score = 0;
+let levelStartScore = 0;
 let frameCount = 0;
 
 let grid = [];
-let blocks = []; // rendered block meshes
+let layerMeshes = []; // one merged terrain mesh per layer
 let wombat = {};
 let aiWombat = {};
 let harry = {};
@@ -266,6 +275,8 @@ let treeModel = null;
 let treeModelLoading = false;
 let treeModelLoaded = false;
 let sniffLine = null;
+let scentBeacon = null;
+let scentItem = null; // item currently being tracked by smell
 let sceneReady = false;
 let cameraTarget = 'player';
 let wombatGeometry = null;
@@ -275,16 +286,33 @@ let shaftC = 0;
 let shaftR = 0;
 
 // Facing: 0=N (-r), 1=E (+c), 2=S (+r), 3=W (-c)
-// Angles are offset by PI because the wombat model's nose points toward +Z at rotation.y=0
-const FACING_ANGLES = [Math.PI, -Math.PI / 2, 0, Math.PI / 2];
+// The wombat model's nose points toward +Z at rotation.y=0, and a positive turn takes +Z to +X (east)
+const FACING_ANGLES = [Math.PI, Math.PI / 2, 0, -Math.PI / 2];
+const FACING_VIEW = [0, -Math.PI / 2, Math.PI, Math.PI / 2]; // camera angle that looks the same way
 const FACING_DIRS = [{c: 0, r: -1}, {c: 1, r: 0}, {c: 0, r: 1}, {c: -1, r: 0}];
 
 const keys = {};
+// A pressed key keeps its grid direction while held, even if the camera comes round behind
+let heldMoves = [];    // direction keys currently down, newest last: { k, move }
+let queuedMove = null; // a tap made while the wombat was still walking: { k, move }
 let mouseDown = false;
 let mouseX = 0, mouseY = 0;
-let cameraAngle = 0.8;
-let cameraHeight = 28;
-let cameraDistance = 50;
+// Camera. cameraAngle is shared by every view: forward on screen is (-sin, -cos) in (x, z).
+const VIEW_NAMES = { overhead: 'Overhead', third: 'Third person', first: 'First person' };
+const OVERHEAD_MIN = 13, OVERHEAD_MAX = 75;
+const CHASE_MIN = 4, CHASE_MAX = 11;
+let viewMode = 'overhead';
+let cameraAngle = 0.35;
+let turnTarget = null;     // angle the camera is easing round to, if any
+let cameraDistance = 29, cameraPitch = 0.62; // overhead
+let chaseDistance = 7.5, chasePitch = 0.42;  // third person
+let eyePitch = -0.12, eyeBack = 0;           // first person
+let cameraBlend = null;    // the pose being left behind during a change of view
+let zoomHoldUntil = 0;
+const EYE_HEIGHT = 1.35;
+let viewTilt = 0;       // 0 above ground, 1 underground (camera looks down more steeply)
+const SKY_COLOR = new THREE.Color(0x9cc4dd);
+const CAVE_COLOR = new THREE.Color(0x1a1510);
 
 const ITEM_CATALOG = {
   computer:  { name: 'Old Computer',     icon: '🖥️', color: '#c0c0c0' },
@@ -353,6 +381,9 @@ function tileAt(c, r, l) {
 function setTile(c, r, l, t) {
   if (c < 0 || c >= COLS || r < 0 || r >= ROWS || l < 0 || l >= LAYERS) return;
   grid[l][r][c] = t;
+  if (l >= SURFACE) dirtyLayers.add(l);
+  if (l + 1 < LAYERS) dirtyLayers.add(l + 1); // its top may have become (un)covered
+  if (l - 1 >= SURFACE) dirtyLayers.add(l - 1); // and so may the ceiling above
 }
 function worldX(c) { return (c - COLS/2) * BLOCK + BLOCK/2; }
 function worldZ(r) { return (r - ROWS/2) * BLOCK + BLOCK/2; }
@@ -375,24 +406,29 @@ function harryAt(c, r, l) {
 function dirtCubeAt(c, r, l) {
   return dirtCubes.find(cube => Math.round(cube.c) === c && Math.round(cube.r) === r && cube.l === l);
 }
+const CUBES_PER_CELL = 8; // 2x2x2 quarter cubes fill a cell's corners
+function cubesIn(c, r, l) {
+  let n = 0;
+  for (const q of dirtCubes) if (q.c === c && q.r === r && q.l === l) n++;
+  return n;
+}
 function getFloorY(c, r, l) {
-  // Return the y-coordinate of the top of the voxel/cube that an object at (c,r,l) is standing on.
-  if (l < 0 || l >= LAYERS) return worldY(l) - BLOCK / 2;
-  const t = tileAt(c, r, l);
-  if (t === DIRT || t === BEDROCK) return worldY(l) + BLOCK / 2;
-  const cube = dirtCubeAt(c, r, l);
-  if (cube) return worldY(l) - BLOCK / 2 + BLOCK * 0.25; // top of a 1/4 cube
-  // Air: stand on the top of the next voxel down
-  if (l + 1 < LAYERS) return getFloorY(c, r, l + 1);
-  return worldY(l) - BLOCK / 2;
+  // Height something in cell (c,r,l) stands at: on top of the cell if it is still
+  // solid (grass), otherwise on the cell's own floor. Wombats grip tunnel walls, so
+  // an open shaft below does not drop them out of their layer.
+  return worldY(l) + (solidAt(c, r, l) || l === SURFACE && tileAt(c, r, l) === BEDROCK ? BLOCK / 2 : -BLOCK / 2);
+}
+function wombatY(w) {
+  // Over a hole in the grass a wombat clings to the rim, half in and half out
+  return getFloorY(w.c, w.r, w.l) - (w.l === SKY && !solidAt(w.c, w.r, SURFACE) ? 0.9 : 0);
 }
 function treeAt(c, r, l) {
-  // Trees occupy a circular footprint on the sky and surface layers
+  // Only the trunk is solid; the canopy (t.radius) is overhead
   if (l > SURFACE) return false;
   return trees.some(t => {
     const dx = c - t.c;
     const dy = r - t.r;
-    return dx * dx + dy * dy <= t.radius * t.radius;
+    return dx * dx + dy * dy <= t.trunk * t.trunk;
   });
 }
 function boulderOccupies(c, r, l) {
@@ -403,14 +439,13 @@ function boulderAt(c, r, l) {
 }
 function isPassable(c, r, l, ignoreRocks=false) {
   if (c < 0 || c >= COLS || r < 0 || r >= ROWS || l < 0 || l >= LAYERS) return false;
-  if (l === SKY) return true; // empty air above the grass
+  if (l === SKY) return !treeAt(c, r, l) && !boulderOccupies(c, r, SURFACE); // standing on the grass
   const t = tileAt(c, r, l);
   if (t === BEDROCK) return false;
   // Surface grass (l=SURFACE dirt) is walkable/diggable; underground dirt is solid
   if (t === DIRT && l > SURFACE) return false;
   if (boulderOccupies(c, r, l)) return false;
   if (!ignoreRocks && rockAt(c, r, l)) return false;
-  if (dirtCubeAt(c, r, l)) return false;
   if (poopWalls.some(w => w.c === c && w.r === r && w.l === l)) return false;
   if (treeAt(c, r, l)) return false;
   return true;
@@ -424,7 +459,7 @@ function canPlaceDirtCube(c, r, l) {
   if (t === DIRT && l > SURFACE) return false;
   if (boulderOccupies(c, r, l)) return false;
   if (rockAt(c, r, l)) return false;
-  if (dirtCubeAt(c, r, l)) return false;
+  if (cubesIn(c, r, l) >= CUBES_PER_CELL) return false;
   if (poopWalls.some(w => w.c === c && w.r === r && w.l === l)) return false;
   return true;
 }
@@ -441,25 +476,12 @@ function canPushObjectTo(c, r, l) {
   if (poopWalls.some(w => w.c === c && w.r === r && w.l === l)) return false;
   return true;
 }
-function getCubeBaseY(cube) {
-  // Compute the y-coordinate of the bottom of a loose dirt cube, following its under chain for stacking.
-  if (cube.under && dirtCubes.includes(cube.under) &&
-      Math.round(cube.under.c) === Math.round(cube.c) &&
-      Math.round(cube.under.r) === Math.round(cube.r) &&
-      cube.under.l === cube.l) {
-    return getCubeBaseY(cube.under) + BLOCK * 0.25;
-  }
-  return getFloorY(cube.c, cube.r, cube.l + 1);
-}
 
 function setObjectPosition(obj) {
-  const y = dirtCubes.includes(obj)
-    ? getCubeBaseY(obj) + obj.halfHeight
-    : getFloorY(obj.c, obj.r, obj.l) + (obj.halfHeight || 0);
-  obj.mesh.position.set(worldX(obj.c), y, worldZ(obj.r));
-}
-function setItemPosition(item) {
-  item.mesh.position.set(worldX(item.c), getFloorY(item.c, item.r, item.l) + (item.halfHeight || 0), worldZ(item.r));
+  // Rocks, cubes and items glide to their cell in updatePhysics(); only walls are placed directly
+  if (poopWalls.includes(obj)) {
+    obj.mesh.position.set(worldX(obj.c), getFloorY(obj.c, obj.r, obj.l) + obj.halfHeight, worldZ(obj.r));
+  }
 }
 
 function webglSupported() {
@@ -483,8 +505,8 @@ function initThree() {
 
     const container = document.getElementById('gameContainer');
     scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1a1510);
-    scene.fog = new THREE.Fog(0x1a1510, 30, 80);
+    scene.background = SKY_COLOR.clone();
+    scene.fog = new THREE.Fog(SKY_COLOR.getHex(), 60, 150);
 
     const w = container.clientWidth;
     const h = container.clientHeight;
@@ -493,26 +515,36 @@ function initThree() {
     renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(w, h);
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false; // refreshed every few frames in animate()
     container.appendChild(renderer.domElement);
+    setSharpness(bestSharpness());
 
     clock = new THREE.Clock();
 
     // Sniff indicator line
     const sniffGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-    const sniffMat = new THREE.LineBasicMaterial({ color: 0x64ff96, transparent: true, opacity: 0.7 });
+    const sniffMat = new THREE.LineBasicMaterial({ color: 0x64ff96, transparent: true, opacity: 0.7, depthTest: false });
     sniffLine = new THREE.Line(sniffGeo, sniffMat);
     sniffLine.visible = false;
+    sniffLine.renderOrder = 50;
+    sniffLine.frustumCulled = false;
     scene.add(sniffLine);
+    scentBeacon = createScentBeacon();
+    scene.add(scentBeacon);
 
     // Lights
-    const hemi = new THREE.HemisphereLight(0xffeeb1, 0x080820, 0.6);
+    hemi = new THREE.HemisphereLight(0xfff4d6, 0x5a4a3a, 0.6);
     scene.add(hemi);
-    const dir = new THREE.DirectionalLight(0xffffff, 0.8);
-    dir.position.set(20, 40, 20);
-    dir.castShadow = true;
-    dir.shadow.mapSize.width = 2048;
-    dir.shadow.mapSize.height = 2048;
-    scene.add(dir);
+    sun = new THREE.DirectionalLight(0xffffff, 0.8);
+    sun.position.set(20, 40, 20);
+    sun.castShadow = true;
+    sun.shadow.mapSize.width = 2048;
+    sun.shadow.mapSize.height = 2048;
+    // The default shadow box only covers 10 units; the yard is 55 wide
+    Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 110 });
+    sun.shadow.bias = -0.0006;
+    sun.shadow.normalBias = 0.05;
+    scene.add(sun);
     const fill = new THREE.PointLight(0xffaa55, 0.4, 60);
     fill.position.set(-20, 10, -10);
     scene.add(fill);
@@ -529,29 +561,59 @@ function initThree() {
 
     window.addEventListener('resize', onResize);
     document.addEventListener('keydown', e => {
-      const k = e.key === 'Space' ? ' ' : e.key;
-      const gameKeys = ['w','a','s','d','W','A','S','D','i','I','k','K',' ','Shift','PageUp','PageDown','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','e','E','q','Q','r','R','p','P'];
-      if (gameKeys.includes(k)) e.preventDefault();
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
+      const k = e.key.toLowerCase();
+      if (!GAME_KEYS.has(k) || overlayOpen()) return; // the start/retry button needs Space and Enter
+      e.preventDefault();
+      if (e.repeat) return; // holding a key is handled by the game loop
       keys[k] = true;
-      handleKey(k);
+      const move = getCameraRelativeMove(k);
+      if (isMoveKey(k)) heldMoves = heldMoves.filter(h => h.k !== k).concat({ k, move });
+      handleKey(k, move);
     });
-    document.addEventListener('keyup', e => { keys[e.key === 'Space' ? ' ' : e.key] = false; });
+    document.addEventListener('keyup', e => {
+      const k = e.key.toLowerCase();
+      keys[k] = false;
+      heldMoves = heldMoves.filter(h => h.k !== k);
+    });
+    window.addEventListener('blur', () => { heldMoves = []; for (const k in keys) keys[k] = false; });
     renderer.domElement.addEventListener('mousedown', e => { mouseDown = true; mouseX = e.clientX; mouseY = e.clientY; });
     window.addEventListener('mouseup', () => mouseDown = false);
     window.addEventListener('mousemove', e => {
       if (!mouseDown) return;
       const dx = e.clientX - mouseX;
       const dy = e.clientY - mouseY;
-      cameraAngle -= dx * 0.008;
-      cameraHeight = clamp(cameraHeight + dy * 0.1, 8, 60);
+      turnTarget = null;
+      cameraAngle -= dx * (viewMode === 'overhead' ? 0.008 : 0.005);
+      if (viewMode === 'overhead') cameraPitch = clamp(cameraPitch + dy * 0.005, 0.2, 1.45);
+      else if (viewMode === 'third') chasePitch = clamp(chasePitch + dy * 0.005, 0.1, 1.3);
+      else eyePitch = clamp(eyePitch - dy * 0.005, -1.4, 1.4);
       mouseX = e.clientX;
       mouseY = e.clientY;
-      updateCamera();
+      steerHeldKeys();
     });
     renderer.domElement.addEventListener('wheel', e => {
-      cameraDistance = clamp(cameraDistance + e.deltaY * 0.02, 20, 90);
-      updateCamera();
-    });
+      e.preventDefault();
+      // Lines vs pixels; a trackpad pinch arrives as a tiny ctrl+wheel
+      zoomView(e.deltaY * (e.deltaMode === 1 ? 33 : e.ctrlKey ? 8 : 1));
+    }, { passive: false });
+
+    // Extra ground outside the yard, so close views have a horizon
+    const around = new THREE.Shape();
+    around.moveTo(-250, -250); around.lineTo(250, -250); around.lineTo(250, 250); around.lineTo(-250, 250);
+    const yard = new THREE.Path();
+    const yx = COLS * BLOCK / 2, yz = ROWS * BLOCK / 2;
+    yard.moveTo(-yx, -yz); yard.lineTo(-yx, yz); yard.lineTo(yx, yz); yard.lineTo(yx, -yz);
+    around.holes.push(yard);
+    meadow = new THREE.Mesh(new THREE.ShapeGeometry(around), new THREE.MeshLambertMaterial({ color: 0x4d7340, transparent: true, opacity: 0 }));
+    meadow.rotation.x = -Math.PI / 2;
+    meadow.position.y = -0.02;
+    meadow.receiveShadow = true;
+    scene.add(meadow);
+
+    // Headlamp for looking around tunnels; always present so shaders never need rebuilding
+    lamp = new THREE.PointLight(0xffdca8, 0, 20, 1.3);
+    scene.add(lamp);
 
     sceneReady = true;
   } catch (err) {
@@ -560,20 +622,134 @@ function initThree() {
   }
 }
 
-function updateCamera() {
-  let target;
-  if (cameraTarget === 'ai' && aiWombat.mesh && aiWombat.mesh.position) {
-    target = aiWombat.mesh.position;
-  } else if (wombat.mesh && wombat.mesh.position) {
-    target = wombat.mesh.position;
-  } else {
-    target = new THREE.Vector3(0, 2, 0);
+function viewAngle() {
+  // Where the camera is heading, so keys pressed during a turn already use the new direction
+  return turnTarget === null ? cameraAngle : turnTarget;
+}
+function nearestQuarter(a) { return Math.round(a / (Math.PI / 2)) * (Math.PI / 2); }
+function turnTo(angle) {
+  const diff = angle - cameraAngle;
+  turnTarget = cameraAngle + Math.atan2(Math.sin(diff), Math.cos(diff)); // the short way round
+}
+function facingFromAngle(a) {
+  // Forward for angles 0, 90, 180, 270 degrees is N, W, S, E
+  return [0, 3, 2, 1][((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4];
+}
+function turnView(quarters) {
+  // Left/right arrows in the close views: turn on the spot
+  turnTo(nearestQuarter(viewAngle()) + quarters * Math.PI / 2);
+  wombat.facing = facingFromAngle(viewAngle());
+  steerHeldKeys();
+}
+function steerHeldKeys() {
+  // When the player turns the camera, a held key follows the new direction
+  for (const h of heldMoves) h.move = getCameraRelativeMove(h.k);
+}
+
+function setView(mode) {
+  if (mode === viewMode || !camera) return;
+  if (mode !== 'overhead' && cameraTarget === 'ai') setCameraTarget('player');
+  cameraBlend = { offset: camera.position.clone().sub(cameraSubject()), quat: camera.quaternion.clone(), t: 0 };
+  if (mode === 'overhead') turnTo(nearestQuarter(viewAngle()) + 0.35);
+  else if (viewMode === 'overhead') turnTo(FACING_VIEW[wombat.facing || 0]); // drop in behind the wombat
+  viewMode = mode;
+  setText('viewBtn', 'View: ' + VIEW_NAMES[mode] + ' (V)');
+  document.getElementById('turnHelp').classList.toggle('hidden', mode === 'overhead');
+  if (state === 'playing') showMessage(VIEW_NAMES[mode] + ' view' + (mode === 'overhead' ? '' : ' — ← → to turn'));
+}
+function cycleView() {
+  const order = Object.keys(VIEW_NAMES);
+  const next = order[(order.indexOf(viewMode) + 1) % order.length];
+  if (next === 'overhead') cameraDistance = Math.max(cameraDistance, 24);
+  if (next === 'third') chaseDistance = 7.5;
+  setView(next);
+}
+function zoomView(delta) {
+  // One continuous zoom: overhead -> third person -> first person and back out again.
+  // It pauses at each change of view so that a single flick can't skip past one.
+  const now = performance.now();
+  if (now < zoomHoldUntil) return;
+  const before = viewMode;
+  const factor = Math.exp(clamp(delta, -200, 200) * 0.0016);
+  if (viewMode === 'overhead') {
+    cameraDistance = Math.min(cameraDistance * factor, OVERHEAD_MAX);
+    if (cameraDistance < OVERHEAD_MIN) {
+      cameraDistance = OVERHEAD_MIN;
+      if (cameraTarget === 'ai') return; // the close views are only for your own wombat
+      chaseDistance = CHASE_MAX * 0.9;
+      setView('third');
+    }
+  } else if (viewMode === 'third') {
+    chaseDistance *= factor;
+    if (chaseDistance < CHASE_MIN) { chaseDistance = CHASE_MIN; setView('first'); }
+    else if (chaseDistance > CHASE_MAX) { chaseDistance = CHASE_MAX; cameraDistance = OVERHEAD_MIN * 1.2; setView('overhead'); }
+  } else if (delta > 0) {
+    chaseDistance = CHASE_MIN * 1.15;
+    setView('third');
   }
-  const cx = target.x + Math.sin(cameraAngle) * cameraDistance;
-  const cz = target.z + Math.cos(cameraAngle) * cameraDistance;
-  const cy = target.y + cameraHeight;
-  camera.position.set(cx, cy, cz);
-  camera.lookAt(target.x, target.y + 2, target.z);
+  if (viewMode !== before) zoomHoldUntil = now + 450;
+}
+
+function cameraSubject() {
+  if (cameraTarget === 'ai' && aiWombat.mesh) return aiWombat.mesh.position;
+  if (wombat.mesh) return wombat.mesh.position;
+  return new THREE.Vector3(0, 0, 0);
+}
+
+function updateCamera() {
+  if (turnTarget !== null) {
+    cameraAngle += (turnTarget - cameraAngle) * 0.2;
+    if (Math.abs(turnTarget - cameraAngle) < 0.002) { cameraAngle = turnTarget; turnTarget = null; }
+  }
+  const at = cameraSubject();
+  const fx = -Math.sin(cameraAngle), fz = -Math.cos(cameraAngle);
+  if (viewMode === 'first') {
+    // In a tunnel, look from the back of the cell so its walls, floor and roof are in view
+    eyeBack += ((wombat.l > SKY ? 0.95 : -0.2) - eyeBack) * 0.1;
+    const ex = at.x - fx * eyeBack, ey = at.y + EYE_HEIGHT, ez = at.z - fz * eyeBack;
+    const flat = Math.cos(eyePitch);
+    camera.position.set(ex, ey, ez);
+    camera.lookAt(ex + fx * flat, ey + Math.sin(eyePitch), ez + fz * flat);
+  } else {
+    const third = viewMode === 'third';
+    const dist = third ? chaseDistance : cameraDistance;
+    // Look down more steeply underground, to see into the tunnels
+    const pitch = Math.min((third ? chasePitch : cameraPitch) + viewTilt * 0.2, 1.45);
+    const ahead = third ? 1.5 : 0;
+    camera.position.set(at.x - fx * dist * Math.cos(pitch), at.y + 1 + dist * Math.sin(pitch), at.z - fz * dist * Math.cos(pitch));
+    camera.lookAt(at.x + fx * ahead, at.y + 1, at.z + fz * ahead);
+  }
+  if (cameraBlend) {
+    // Fly from the old view to the new one
+    cameraBlend.t = Math.min(1, cameraBlend.t + 1 / 28);
+    const e = cameraBlend.t * cameraBlend.t * (3 - 2 * cameraBlend.t);
+    const offset = camera.position.clone().sub(at), quat = camera.quaternion.clone();
+    camera.position.copy(at).add(cameraBlend.offset.clone().lerp(offset, e));
+    camera.quaternion.copy(cameraBlend.quat).slerp(quat, e);
+    if (cameraBlend.t === 1) cameraBlend = null;
+  }
+  const fov = viewMode === 'first' ? 75 : viewMode === 'third' ? 62 : 55;
+  if (Math.abs(camera.fov - fov) > 0.05) {
+    camera.fov += (fov - camera.fov) * 0.15;
+    camera.updateProjectionMatrix();
+  }
+  // Your own body would fill the screen in first person
+  if (wombat.mesh) wombat.mesh.visible = !(viewMode === 'first' && (!cameraBlend || cameraBlend.t > 0.6));
+}
+
+// Draw at the screen's own sharpness, and step down if the computer can't keep up
+let sharpness = 1;
+let averageFrame = 16;
+function setSharpness(value) {
+  sharpness = value;
+  averageFrame = 16;
+  if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value);
+}
+function bestSharpness() { return Math.min(window.devicePixelRatio || 1, 2); }
+function tuneSharpness(ms) {
+  if (ms > 200) return; // the page was paused or hidden, not slow
+  averageFrame += (ms - averageFrame) * 0.02;
+  if (averageFrame > 25 && sharpness > 1) setSharpness(Math.max(1, sharpness - 0.5));
 }
 
 function onResize() {
@@ -583,61 +759,246 @@ function onResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  setSharpness(bestSharpness());
 }
 
-// Block rendering
-const blockGeo = new THREE.BoxGeometry(BLOCK * 0.98, BLOCK * 0.98, BLOCK * 0.98);
-const dirtMat = new THREE.MeshStandardMaterial({ color: 0x7a5c3c, roughness: 1.0, transparent: true, opacity: 1.0 });
-const grassMat = new THREE.MeshStandardMaterial({ color: 0x4a6741, roughness: 0.95 });
-const rockMat = new THREE.MeshStandardMaterial({ color: 0x666666, roughness: 0.7, metalness: 0.2 });
-const bedrockMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.9 });
-
-function buildBlock(c, r, l, type) {
-  let mesh;
-  if (type === DIRT) {
-    mesh = new THREE.Mesh(blockGeo, l === SURFACE ? grassMat : dirtMat);
-  } else if (type === ROCK) {
-    mesh = new THREE.Mesh(blockGeo, rockMat);
-  } else if (type === BEDROCK) {
-    mesh = new THREE.Mesh(blockGeo, bedrockMat);
-  } else {
-    return null;
+// Terrain rendering
+// Each layer is one merged mesh holding only the faces that touch open space, so
+// a whole layer can fade on its own and thousands of hidden cubes are never drawn.
+// 'cap' holds the tops that are covered by the layer above; it is shown only when
+// that layer is cut away.
+function makeTileTexture(base, edge, specks, stripe) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = specks[i % specks.length];
+    g.fillRect(Math.random() * 62, Math.random() * 62, 2 + Math.random() * 3, 2 + Math.random() * 2);
   }
-  mesh.position.set(worldX(c), worldY(l), worldZ(r));
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.userData = { c, r, l, type };
-  scene.add(mesh);
-  blocks.push(mesh);
-  return mesh;
+  if (stripe) { g.fillStyle = stripe; g.fillRect(0, 0, 64, 14); }
+  g.strokeStyle = edge; g.lineWidth = 3; g.strokeRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 4;
+  return tex;
+}
+const dirtTex = makeTileTexture('#8f6b45', '#6e5133', ['#8d6a44', '#9d774e', '#7f5f3d']);
+const grassTex = makeTileTexture('#527a43', '#436636', ['#5a8549', '#4b713d', '#628e50']);
+const grassSideTex = makeTileTexture('#8f6b45', '#6e5133', ['#8d6a44', '#9d774e'], '#527a43');
+const bedrockTex = makeTileTexture('#4a4a50', '#2c2c30', ['#3d3d42', '#5a5a61']);
+
+const OPACITY_ABOVE = 0.08; // layers over the wombat: a faint ghost
+const OPACITY_OWN = 0.4;    // the wombat's own layer: see-through walls
+const OPACITY_OWN_CAP = 0.15; // tops of the undug earth in that layer
+const dirtyLayers = new Set();
+
+function solidAt(c, r, l) {
+  if (c < 0 || c >= COLS || r < 0 || r >= ROWS || l < 0 || l >= LAYERS || !grid[l]) return false;
+  return grid[l][r][c] === DIRT || grid[l][r][c] === BEDROCK;
 }
 
-function removeBlockMesh(c, r, l) {
-  const idx = blocks.findIndex(b => b.userData.c === c && b.userData.r === r && b.userData.l === l);
-  if (idx >= 0) {
-    scene.remove(blocks[idx]);
-    blocks.splice(idx, 1);
+function getLayerMesh(l) {
+  if (layerMeshes[l]) return layerMeshes[l];
+  const shade = 1 - Math.max(0, l - 2) * 0.06; // deeper dirt is a little darker
+  const mk = tex => new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(shade, shade, shade), roughness: 1, transparent: true });
+  const side = mk(l === SURFACE ? grassSideTex : l === BEDROCK_LAYER ? bedrockTex : dirtTex);
+  const top = mk(l === SURFACE ? grassTex : l === BEDROCK_LAYER ? bedrockTex : dirtTex);
+  const faces = new THREE.Mesh(new THREE.BufferGeometry(), [side, top]);
+  const capMat = mk(l === BEDROCK_LAYER ? bedrockTex : dirtTex);
+  const cap = new THREE.Mesh(new THREE.BufferGeometry(), capMat);
+  for (const m of [faces, cap]) {
+    m.receiveShadow = true;
+    m.renderOrder = LAYERS - l; // blend from the bottom up
+    scene.add(m);
   }
+  cap.visible = false;
+  return (layerMeshes[l] = { faces, cap, mats: [side, top, capMat], capMat, shade, opacity: 1 });
+}
+
+function buildLayer(l) {
+  const lm = getLayerMesh(l);
+  const h = BLOCK / 2;
+  const sides = [], tops = [], caps = [];
+  const quad = (out, n, p) => out.push({ n, p });
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const x = worldX(c), y = worldY(l), z = worldZ(r);
+      const x0 = x - h, x1 = x + h, y0 = y - h, y1 = y + h, z0 = z - h, z1 = z + h;
+      if (!solidAt(c, r, l)) {
+        // A tunnel at the edge of the yard gets an outer wall, seen from inside
+        if (c === 0) quad(sides, [1, 0, 0], [x0, y0, z1, x0, y0, z0, x0, y1, z0, x0, y1, z1]);
+        if (c === COLS - 1) quad(sides, [-1, 0, 0], [x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0]);
+        if (r === 0) quad(sides, [0, 0, 1], [x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0]);
+        if (r === ROWS - 1) quad(sides, [0, 0, -1], [x1, y0, z1, x0, y0, z1, x0, y1, z1, x1, y1, z1]);
+        continue;
+      }
+      if (l < BEDROCK_LAYER && !solidAt(c, r, l + 1)) quad(sides, [0, -1, 0], [x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1]); // tunnel ceiling
+      quad(solidAt(c, r, l - 1) ? caps : tops, [0, 1, 0], [x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0]);
+      if (!solidAt(c, r + 1, l)) quad(sides, [0, 0, 1], [x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1]);
+      if (!solidAt(c, r - 1, l)) quad(sides, [0, 0, -1], [x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0]);
+      if (!solidAt(c + 1, r, l)) quad(sides, [1, 0, 0], [x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1]);
+      if (!solidAt(c - 1, r, l)) quad(sides, [-1, 0, 0], [x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0]);
+    }
+  }
+  const geometry = quads => {
+    const pos = [], nor = [], uv = [], idx = [];
+    quads.forEach((q, i) => {
+      pos.push(...q.p);
+      for (let k = 0; k < 4; k++) nor.push(...q.n);
+      uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      const b = i * 4;
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  };
+  lm.faces.geometry.dispose();
+  lm.cap.geometry.dispose();
+  lm.faces.geometry = geometry(sides.concat(tops));
+  lm.faces.geometry.addGroup(0, sides.length * 6, 0);
+  lm.faces.geometry.addGroup(sides.length * 6, tops.length * 6, 1);
+  lm.cap.geometry = geometry(caps);
 }
 
 function rebuildBlocks() {
-  blocks.forEach(b => scene.remove(b));
-  blocks = [];
-  for (let l = 0; l < LAYERS; l++) {
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        buildBlock(c, r, l, grid[l][r][c]);
-      }
+  for (let l = SURFACE; l < LAYERS; l++) dirtyLayers.add(l);
+}
+
+function focusLayer() {
+  return (cameraTarget === 'ai' && aiWombat.mesh) ? aiWombat.l : (wombat.l || SKY);
+}
+
+// Cutaway view: when the followed wombat is below the grass, everything above it
+// becomes a ghost, its own layer turns semi-transparent and its floor stays solid.
+// First person is inside the tunnel, so there the ground stays solid.
+function updateView() {
+  dirtyLayers.forEach(buildLayer);
+  dirtyLayers.clear();
+
+  const fl = focusLayer();
+  const below = fl > SKY;
+  const first = viewMode === 'first';
+  const under = below && !first;
+  viewTilt += ((under ? 1 : 0) - viewTilt) * 0.08;
+
+  layerMeshes.forEach((lm, l) => {
+    const target = !under || l > fl ? 1 : l === fl ? OPACITY_OWN : OPACITY_ABOVE;
+    lm.opacity += (target - lm.opacity) * 0.15;
+    if (Math.abs(target - lm.opacity) < 0.01) lm.opacity = target;
+    const solid = lm.opacity === 1;
+    lm.mats.forEach(m => { m.opacity = lm.opacity; m.transparent = !solid; m.depthWrite = solid; });
+    lm.faces.castShadow = solid;
+    lm.cap.visible = under && (l === fl || l === fl + 1);
+    // The ground under undug earth is dark, so open tunnels stand out as bright paths
+    lm.capMat.color.setScalar(lm.cap.visible ? 0.3 : lm.shade);
+    if (l === fl) lm.capMat.opacity = Math.min(lm.opacity, OPACITY_OWN_CAP);
+  });
+
+  // Loose things in the cut-away layers would float over the wombat, so hide them
+  for (const list of [rocks, boulders, dirtCubes, poopWalls]) {
+    for (const o of list) o.mesh.visible = !under || o.l >= fl;
+  }
+  for (const item of items) {
+    if (item.inTree || isLoose(item)) item.mesh.visible = item.found && (!under || item.l >= fl || item === scentItem);
+  }
+  if (aiWombat.mesh) {
+    const above = under && aiWombat.l < fl;
+    aiWombat.mesh.traverse(o => { if (o.isMesh && o.renderOrder === 20) o.material.opacity = above ? 0.35 : 1; });
+  }
+  if (harry.group) fadeFigure(harry.group, under && harry.l < fl);
+  for (const t of thieves) fadeFigure(t.mesh, under && (t.l < fl || solidAt(t.c, t.r, t.l)));
+  updateTreeFade(fl);
+
+  const depth = clamp((fl - SURFACE + 1) / 3, 0, 1);
+  const ease = (from, to) => from + (to - from) * 0.08;
+  const gloom = SKY_COLOR.clone().lerp(CAVE_COLOR, depth);
+  scene.fog.color.lerp(gloom, 0.08);
+  scene.background.lerp(first ? SKY_COLOR : gloom, 0.08); // up a shaft you see real sky
+  scene.fog.near = ease(scene.fog.near, below && first ? 5 : below && viewMode === 'third' ? 16 : 60);
+  scene.fog.far = ease(scene.fog.far, below && first ? 32 : below && viewMode === 'third' ? 70 : 150);
+  hemi.intensity = ease(hemi.intensity, below && first ? 0.4 : 0.6);
+  lamp.intensity = ease(lamp.intensity, !below ? 0 : first ? 1 : viewMode === 'third' ? 0.5 : 0);
+  sun.intensity = ease(sun.intensity, below && first ? 0.25 : 0.8);
+  if (wombat.mesh) lamp.position.copy(wombat.mesh.position).y += first ? 1.6 : 3.4;
+  const mo = meadow.material;
+  mo.opacity = ease(mo.opacity, first || !below ? 1 : 0);
+  meadow.visible = mo.opacity > 0.02;
+}
+
+// Anyone standing on the ground over the wombat's head goes see-through too
+function fadeFigure(group, above) {
+  const goal = above ? 0.35 : 1;
+  let now = group.userData.opacity === undefined ? 1 : group.userData.opacity;
+  if (now === 1 && goal === 1) return;
+  now += (goal - now) * 0.12;
+  if (Math.abs(goal - now) < 0.01) now = goal;
+  group.userData.opacity = now;
+  const solid = now === 1;
+  group.traverse(o => {
+    if (!o.isMesh || o.material === cubeMat) return; // a carried cube shares its material with all the others
+    o.material.opacity = now;
+    o.material.transparent = !solid;
+    o.material.depthWrite = solid;
+    o.renderOrder = 15; // blends over the ground, and under the wombats
+    o.castShadow = solid;
+  });
+}
+
+function updateTreeFade(fl) {
+  const target = (cameraTarget === 'ai' && aiWombat.mesh) ? aiWombat.mesh : wombat.mesh;
+  for (const t of trees) {
+    let goal = viewMode === 'first' ? 1 : fl > SURFACE ? 0 : fl === SURFACE ? TREE_FADE : 1;
+    if (goal === 1 && target && viewMode !== 'first') {
+      // Fade a tree that stands between the camera and the wombat
+      const a = target.position, b = camera.position;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const k = clamp(((worldX(t.c) - a.x) * dx + (worldZ(t.r) - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      const gap = Math.hypot(a.x + dx * k - worldX(t.c), a.z + dz * k - worldZ(t.r));
+      if (gap < t.radius * BLOCK && a.y + (b.y - a.y) * k < t.height * BLOCK) goal = TREE_FADE;
+    }
+    t.opacity = (t.opacity === undefined ? 1 : t.opacity) + (goal - (t.opacity === undefined ? 1 : t.opacity)) * 0.12;
+    if (Math.abs(goal - t.opacity) < 0.01) t.opacity = goal;
+    t.mesh.visible = t.opacity > 0.02;
+    const solid = t.opacity === 1;
+    for (const mat of t.mats) {
+      mat.opacity = t.opacity;
+      mat.transparent = !solid;
+      mat.depthWrite = solid; // otherwise a faded tree would still hide the wombat
     }
   }
 }
 
-function updateDirtOpacity() {
-  // When the wombat is underground, make dirt see-through so tunnels and the wombat are visible
-  const targetOpacity = (wombat.l > SURFACE) ? 0.22 : 1.0;
-  if (Math.abs(dirtMat.opacity - targetOpacity) > 0.01) {
-    dirtMat.opacity += (targetOpacity - dirtMat.opacity) * 0.1;
-  }
+function collectTreeMaterials(group) {
+  // Give every tree its own materials so each can fade separately
+  const seen = new Map();
+  group.traverse(o => {
+    if (!o.isMesh) return;
+    if (!seen.has(o.material)) {
+      const mat = o.material.clone();
+      seen.set(o.material, mat);
+    }
+    o.material = seen.get(o.material);
+    o.renderOrder = 15; // a faded tree blends over the ground, and under the wombats
+  });
+  return [...seen.values()];
+}
+
+function createScentBeacon() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  g.strokeStyle = '#64ff96'; g.lineWidth = 6;
+  g.beginPath(); g.arc(32, 32, 26, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#d8ffe4';
+  g.beginPath(); g.arc(32, 32, 8, 0, Math.PI * 2); g.fill();
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, fog: false }));
+  sprite.renderOrder = 51;
+  sprite.visible = false;
+  return sprite;
 }
 
 // Wombat
@@ -693,6 +1054,9 @@ function createFallbackWombat() {
   tail.rotation.x = -Math.PI / 2.5;
   group.add(tail);
 
+  group.traverse(o => {
+    if (o.isMesh) { o.renderOrder = 20; o.material.transparent = true; } // as in createWombatMesh
+  });
   const box = new THREE.Box3().setFromObject(group);
   group.userData.height = box.max.y - box.min.y;
   return group;
@@ -700,7 +1064,12 @@ function createFallbackWombat() {
 
 function setWombatMesh(mesh) {
   if (!scene) return;
-  if (wombat.mesh) scene.remove(wombat.mesh);
+  if (wombat.mesh) {
+    // The real model can arrive while the stand-in is already being played
+    mesh.position.copy(wombat.mesh.position);
+    mesh.rotation.copy(wombat.mesh.rotation);
+    scene.remove(wombat.mesh);
+  }
   wombat.mesh = mesh;
   scene.add(wombat.mesh);
   document.getElementById('loading').style.display = 'none';
@@ -720,12 +1089,20 @@ function setAIWombatMesh(mesh) {
 function createWombatMesh(color, sizeFactor) {
   const group = new THREE.Group();
   if (wombatGeometry && wombatBaseScale) {
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+    // A little self-glow keeps the wombat readable in the dark
+    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9, emissive: color, emissiveIntensity: 0.12, transparent: true });
     const mesh = new THREE.Mesh(wombatGeometry, mat);
     const s = wombatBaseScale * sizeFactor;
     mesh.scale.set(s, s, s);
-    mesh.castShadow = true;
+    mesh.renderOrder = 20; // drawn after the see-through dirt layers, so they never tint it
     group.add(mesh);
+    // Cheap blob shadow
+    const blob = new THREE.Mesh(new THREE.CircleGeometry(0.85 * sizeFactor, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = 0.04;
+    blob.renderOrder = 19;
+    group.add(blob);
+    group.userData.blob = blob;
     group.userData.height = (wombatWorldHeight || 1.5) * sizeFactor;
   } else {
     const fallback = createFallbackWombat();
@@ -742,22 +1119,42 @@ function createWombatMesh(color, sizeFactor) {
   return group;
 }
 
+function simplifyGeometry(geometry, cells) {
+  // Merge vertices that share a cell of a fine grid and drop triangles that collapse.
+  // The STL has 500k triangles for something about an inch tall on screen.
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const step = Math.max(max.x - min.x, max.y - min.y, max.z - min.z) / cells;
+  const src = geometry.attributes.position.array;
+  const n = cells + 2;
+  const ids = new Map(), sum = [], count = [], index = [];
+  const tri = [0, 0, 0];
+  for (let i = 0; i < src.length; i += 9) {
+    for (let k = 0; k < 3; k++) {
+      const x = src[i + k * 3], y = src[i + k * 3 + 1], z = src[i + k * 3 + 2];
+      const key = Math.floor((x - min.x) / step) + n * (Math.floor((y - min.y) / step) + n * Math.floor((z - min.z) / step));
+      let id = ids.get(key);
+      if (id === undefined) { id = count.length; ids.set(key, id); sum.push(0, 0, 0); count.push(0); }
+      sum[id * 3] += x; sum[id * 3 + 1] += y; sum[id * 3 + 2] += z; count[id]++;
+      tri[k] = id;
+    }
+    if (tri[0] !== tri[1] && tri[1] !== tri[2] && tri[0] !== tri[2]) index.push(tri[0], tri[1], tri[2]);
+  }
+  for (let i = 0; i < sum.length; i++) sum[i] /= count[Math.floor(i / 3)];
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(sum, 3));
+  out.setIndex(index);
+  out.computeVertexNormals();
+  return out;
+}
+
 function loadWombat() {
   const loadingEl = document.getElementById('loading');
   loadingEl.style.display = 'block';
   loadingEl.textContent = 'Loading 3D wombat...';
 
-  // Safety timeout: if real wombat doesn't appear soon, show fallback
-  const fallbackTimer = setTimeout(() => {
-    if (!wombat.mesh) {
-      showError('Wombat model is taking too long; using fallback. (Large model: ~25 MB)');
-      setWombatMesh(createFallbackWombat());
-    }
-  }, 6000);
-
   if (typeof THREE === 'undefined' || typeof THREE.STLLoader !== 'function') {
     showError('STL loader not available; using fallback wombat.');
-    clearTimeout(fallbackTimer);
     setWombatMesh(createFallbackWombat());
     return;
   }
@@ -765,8 +1162,8 @@ function loadWombat() {
   const loader = new THREE.STLLoader();
   loader.load('models/wombat/wombat.stl', function(geometry) {
     if (!scene) return;
-    clearTimeout(fallbackTimer);
     try {
+      geometry = simplifyGeometry(geometry, 110);
       geometry.computeBoundingBox();
       const center = new THREE.Vector3();
       geometry.boundingBox.getCenter(center);
@@ -784,12 +1181,7 @@ function loadWombat() {
       wombatWorldHeight = size.y * wombatBaseScale;
       wombatGeometry = geometry;
 
-      const mat = new THREE.MeshStandardMaterial({ color: 0x8b7355, roughness: 0.9 });
-      const mesh = new THREE.Mesh(geometry, mat);
-      mesh.scale.set(wombatBaseScale, wombatBaseScale, wombatBaseScale);
-      mesh.castShadow = true;
-      mesh.userData.height = wombatWorldHeight;
-      setWombatMesh(mesh);
+      setWombatMesh(createWombatMesh(0xa5825a, 1));
 
       // Upgrade the AI wombat to the real model too if it already exists
       if (aiWombat.mesh) setAIWombatMesh(createWombatMesh(0x1a3c6e, 0.9));
@@ -803,7 +1195,6 @@ function loadWombat() {
       loadingEl.textContent = 'Loading wombat... ' + pct + '%';
     }
   }, function(err) {
-    clearTimeout(fallbackTimer);
     showError('Failed to load wombat STL: ' + (err && err.message ? err.message : String(err)));
     setWombatMesh(createFallbackWombat());
   });
@@ -853,12 +1244,13 @@ function loadHarryGLB(group) {
   if (typeof THREE === 'undefined' || typeof THREE.GLTFLoader !== 'function') return;
   const loader = new THREE.GLTFLoader();
   const timeout = setTimeout(() => {
-    showError('Harry GLB load timed out; using fallback figure.');
+    console.warn('Harry is slow to load; using the simple figure until he arrives.');
   }, 20000);
   loader.load('models/harry/old_man_cartoon.glb', function(gltf) {
     clearTimeout(timeout);
     if (!scene || !group) return;
     const model = gltf.scene;
+    matchSceneColors(model);
     model.traverse(child => {
       if (child.isMesh) {
         child.castShadow = true;
@@ -894,32 +1286,28 @@ function loadHarryGLB(group) {
 }
 
 // Items
+const itemTextures = {};
 function createItemMesh(type) {
+  // A crate with the item's icon on every side, so it reads from any camera
   const info = ITEM_CATALOG[type];
-  const group = new THREE.Group();
-
-  // Main colored box
-  const box = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), new THREE.MeshStandardMaterial({ color: info.color, roughness: 0.6 }));
+  if (!itemTextures[type]) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = info.color;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(0, 0, 128, 128);
+    ctx.font = '80px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(info.icon, 64, 68);
+    itemTextures[type] = new THREE.CanvasTexture(canvas);
+  }
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), new THREE.MeshStandardMaterial({ map: itemTextures[type], roughness: 0.6 }));
   box.castShadow = true;
-  group.add(box);
-
-  // Label canvas texture
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = info.color;
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.font = '80px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(info.icon, 64, 64);
-  const tex = new THREE.CanvasTexture(canvas);
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
-  label.position.z = 0.71;
-  group.add(label);
-
-  return group;
+  return box;
 }
 
 // Thieves
@@ -947,12 +1335,10 @@ function createRock() {
 }
 
 // Displaced dirt cube (1/4 the size of a full block)
+const cubeGeo = new THREE.BoxGeometry(BLOCK * 0.25, BLOCK * 0.25, BLOCK * 0.25);
+const cubeMat = new THREE.MeshStandardMaterial({ color: 0x6b4c2e, roughness: 1.0 });
 function createDirtCube() {
-  const geo = new THREE.BoxGeometry(BLOCK * 0.25, BLOCK * 0.25, BLOCK * 0.25);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x7a5c3c, roughness: 1.0 });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = true;
-  return mesh;
+  return new THREE.Mesh(cubeGeo, cubeMat);
 }
 
 // Poop wall
@@ -1128,6 +1514,133 @@ function createTreeMesh(height) {
   return { group, attachPoints };
 }
 
+function matchSceneColors(root) {
+  // GLTFLoader marks colour textures as sRGB, but this scene renders without gamma
+  // correction, which would show them far too dark. Use them as they are.
+  root.traverse(o => {
+    if (o.isMesh && o.material.map) o.material.map.encoding = THREE.LinearEncoding;
+  });
+}
+
+function findPieces(geometry) {
+  // Label each vertex with the connected piece (one leaf, one twig) it belongs to
+  const index = geometry.index.array;
+  const parent = new Int32Array(geometry.attributes.position.count).map((_, i) => i);
+  const find = x => {
+    while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+    return x;
+  };
+  for (let i = 0; i < index.length; i += 3) {
+    const a = find(index[i]);
+    parent[find(index[i + 1])] = a;
+    parent[find(index[i + 2])] = a;
+  }
+  return parent.map((_, i) => find(i));
+}
+
+function thinLeaves(geometry, keepEvery, grow) {
+  // The model has ~30,000 leaves of 24 triangles. Keep some of them, larger, as flat cards.
+  const pos = geometry.attributes.position.array, uv = geometry.attributes.uv.array;
+  const piece = findPieces(geometry);
+  const leaves = new Map();
+  for (let i = 0; i < piece.length; i++) {
+    const sum = uv[i * 2] + uv[i * 2 + 1], diff = uv[i * 2] - uv[i * 2 + 1];
+    let f = leaves.get(piece[i]);
+    if (!f) leaves.set(piece[i], f = { lo: Infinity, hi: -Infinity, dl: Infinity, dh: -Infinity, a: 0, b: 0, c: 0, d: 0 });
+    // The four card corners are the extremes of u+v and u-v
+    if (sum < f.lo) { f.lo = sum; f.a = i; }
+    if (diff > f.dh) { f.dh = diff; f.b = i; }
+    if (sum > f.hi) { f.hi = sum; f.c = i; }
+    if (diff < f.dl) { f.dl = diff; f.d = i; }
+  }
+  geometry.computeBoundingBox();
+  const mid = geometry.boundingBox.getCenter(new THREE.Vector3());
+  const P = [], N = [], U = [], I = [];
+  const n = new THREE.Vector3();
+  let k = 0;
+  for (const f of leaves.values()) {
+    if (k++ % keepEvery) continue;
+    const q = [f.a, f.b, f.c, f.d];
+    const ctr = [0, 1, 2].map(j => q.reduce((t, v) => t + pos[v * 3 + j], 0) / 4);
+    // Light the canopy as one rounded shape instead of thousands of random glints
+    n.set(ctr[0] - mid.x, ctr[1] - mid.y + 0.8, ctr[2] - mid.z).normalize();
+    const base = P.length / 3;
+    for (const v of q) {
+      for (let j = 0; j < 3; j++) P.push(ctr[j] + (pos[v * 3 + j] - ctr[j]) * grow);
+      N.push(n.x, n.y, n.z);
+      U.push(uv[v * 2], uv[v * 2 + 1]);
+    }
+    I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  out.setIndex(I);
+  return out;
+}
+
+function keepLargestPieces(geometry, count) {
+  // Drop the smallest twigs; the leaves hide where they were
+  const pos = geometry.attributes.position.array, index = geometry.index.array;
+  const piece = findPieces(geometry);
+  const boxes = new Map();
+  for (let i = 0; i < piece.length; i++) {
+    let b = boxes.get(piece[i]);
+    if (!b) boxes.set(piece[i], b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+    for (let j = 0; j < 3; j++) {
+      b[j] = Math.min(b[j], pos[i * 3 + j]);
+      b[j + 3] = Math.max(b[j + 3], pos[i * 3 + j]);
+    }
+  }
+  const size = b => Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+  const keep = new Set([...boxes].sort((a, b) => size(b[1]) - size(a[1])).slice(0, count).map(e => e[0]));
+  const I = [];
+  for (let i = 0; i < index.length; i += 3) {
+    if (keep.has(piece[index[i]])) I.push(index[i], index[i + 1], index[i + 2]);
+  }
+  geometry.setIndex(I);
+  return geometry;
+}
+
+function cutOutLeafTexture(map) {
+  // The leaf texture is a JPEG on black with no alpha channel, so make one
+  const { width, height } = map.image;
+  const cv = document.createElement('canvas');
+  cv.width = width; cv.height = height;
+  const g = cv.getContext('2d');
+  g.drawImage(map.image, 0, 0);
+  const px = new Uint8Array(g.getImageData(0, 0, width, height).data.buffer);
+  for (let i = 0; i < px.length; i += 4) {
+    if (Math.max(px[i], px[i + 1], px[i + 2]) < 30) {
+      px[i] = 84; px[i + 1] = 108; px[i + 2] = 44; px[i + 3] = 0; // green, so edges don't blur to black
+    }
+  }
+  const tex = new THREE.DataTexture(px, width, height, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const LEAF_ALPHA_TEST = 0.2; // below TREE_FADE, so leaves survive when a tree goes see-through
+const TREE_FADE = 0.3;
+function lightenTree(root) {
+  // The source model is over a million triangles per tree; the yard has up to six
+  matchSceneColors(root);
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    if (/leaves/.test(o.material.name)) {
+      o.geometry = thinLeaves(o.geometry, 3, 2.2);
+      o.material = new THREE.MeshLambertMaterial({ name: o.material.name, map: cutOutLeafTexture(o.material.map), alphaTest: LEAF_ALPHA_TEST, side: THREE.DoubleSide, color: new THREE.Color(1.35, 1.35, 1.35) });
+    } else if (/branches/.test(o.material.name)) {
+      o.geometry = keepLargestPieces(o.geometry, 900);
+    }
+  });
+  return root;
+}
+
 function loadTreeModel() {
   return new Promise((resolve) => {
     if (treeModelLoaded) { resolve(treeModel); return; }
@@ -1145,14 +1658,14 @@ function loadTreeModel() {
     const timeout = setTimeout(() => {
       if (!treeModelLoaded) {
         treeModelLoaded = true; treeModel = null;
-        showError('Tree model load timed out; using procedural trees.');
+        console.warn('The tree model is slow to load; using simple trees for this level.');
         resolve(null);
       }
     }, 8000);
     loader.load('models/tree/tree.gltf', function(gltf) {
       clearTimeout(timeout);
       if (!scene) { treeModelLoaded = true; treeModel = null; resolve(null); return; }
-      treeModel = gltf.scene;
+      treeModel = lightenTree(gltf.scene);
       treeModelLoaded = true;
       resolve(treeModel);
     }, undefined, function(err) {
@@ -1177,9 +1690,17 @@ async function createTree(height) {
     const center = new THREE.Vector3();
     box.getCenter(center);
     clone.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-    clone.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    clone.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      if (o.material.alphaTest) { // leaf-shaped shadows, not rectangles
+        o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: o.material.map, alphaTest: 0.5 });
+      }
+    });
     group.add(clone);
-    const attachPoints = [{ x: 0, y: BLOCK * 2.5, z: 0, depth: 0 }];
+    const a = Math.random() * Math.PI * 2; // hang it at the edge of the canopy where it can be seen
+    const reach = height * BLOCK * 0.32;
+    const attachPoints = [{ x: Math.cos(a) * reach, y: BLOCK * 2, z: Math.sin(a) * reach, depth: 0 }];
     return { group, attachPoints };
   }
   return createTreeMesh(height);
@@ -1221,6 +1742,9 @@ async function initLevel(idx) {
     return;
   }
   levelIndex = idx;
+  levelStartScore = score;
+  scentItem = null;
+  setSharpness(bestSharpness());
   const cfg = LEVELS[idx];
 
   // Init grid: everything dirt, then carve out sky as air
@@ -1288,19 +1812,19 @@ async function initLevel(idx) {
       const mesh = createRock();
       mesh.position.set(worldX(c), getFloorY(c, r, l) + BLOCK * 0.4, worldZ(r));
       scene.add(mesh);
-      rocks.push({ c, r, l, mesh, onCube: false, under: null, halfHeight: BLOCK * 0.4 });
+      rocks.push({ c, r, l, mesh, halfHeight: BLOCK * 0.4 });
       placed++;
     }
   }
 
   // Trees on random grass cells (not in starting area)
-  // Big trees: 3–7 blocks tall, base diameter == height, so they occupy a circular footprint
+  // Big trees: 3–5 blocks tall, base diameter == height, so they occupy a circular footprint
   const loadingEl = document.getElementById('loading');
   loadingEl.style.display = 'block';
   loadingEl.textContent = 'Planting trees...';
-  const treeCount = randInt(5, 9);
+  const treeCount = randInt(4, 6);
   for (let i = 0; i < treeCount; i++) {
-    const height = randInt(3, 7);
+    const height = randInt(3, 5);
     const radius = height / 2;
     let c, r, attempts = 0;
     let fits = false;
@@ -1317,7 +1841,7 @@ async function initLevel(idx) {
           if (cc < 0 || cc >= COLS || rr < 0 || rr >= ROWS) { fits = false; break; }
           if (grid[SURFACE][rr][cc] !== DIRT) fits = false;
           if (cc >= sc - 2 && cc <= sc + 3 && rr >= sr - 2 && rr <= sr + 3) fits = false;
-          if (treeAt(cc, rr, SURFACE)) fits = false;
+          if (trees.some(t => Math.hypot(cc - t.c, rr - t.r) <= t.radius)) fits = false;
         }
       }
     } while (!fits && attempts < 200);
@@ -1329,7 +1853,7 @@ async function initLevel(idx) {
       mesh.position.set(worldX(c), floorY, worldZ(r));
       if (!scene) break;
       scene.add(mesh);
-      trees.push({ c, r, l: SURFACE, height, radius, mesh, attachPoints, itemType: null, hasItem: false });
+      trees.push({ c, r, l: SURFACE, height, radius, trunk: height >= 5 ? 1 : 0, mesh, mats: collectTreeMaterials(mesh), attachPoints, itemType: null, hasItem: false });
     }
   }
   loadingEl.style.display = 'none';
@@ -1348,6 +1872,7 @@ async function initLevel(idx) {
     treeIndices.add(randInt(0, itemSpawns.length - 1));
   }
 
+  const idxLevelDepth = idx; // level 1 buries things 1-3 layers down, later levels go deeper
   itemSpawns.forEach((type, idx) => {
     let c, r, l, inTree = false, attempts = 0;
     let treeOffset = null;
@@ -1365,7 +1890,7 @@ async function initLevel(idx) {
       do {
         c = randInt(1, COLS-2);
         r = randInt(1, ROWS-2);
-        l = randInt(SURFACE + 1, BEDROCK_LAYER - 1);
+        l = randInt(SURFACE + 1, Math.min(SURFACE + 3 + idxLevelDepth, BEDROCK_LAYER - 1));
         attempts++;
       } while ((grid[l][r][c] !== DIRT || itemAt(c, r, l) || rockAt(c, r, l) || boulderOccupies(c, r, l)) && attempts < 200);
       if (attempts >= 200) grid[l][r][c] = DIRT;
@@ -1381,7 +1906,7 @@ async function initLevel(idx) {
       mesh.visible = false;
     }
     scene.add(mesh);
-    items.push({ type, c, r, l, mesh, found: inTree, stolen: false, delivered: false, onCube: false, under: null, inPouch: false, inTree, treeOffset, refuseCooldown: 0, halfHeight: 0.7 });
+    items.push({ type, c, r, l, mesh, found: inTree, stolen: false, delivered: false, inPouch: false, inTree, treeOffset, halfHeight: 0.7 });
   });
 
   // Boulders: 2x2 immovable obstacles on surface or underground
@@ -1426,17 +1951,18 @@ async function initLevel(idx) {
   // Harry
   if (harry.carrying && harry.group) harry.group.remove(harry.carrying.mesh);
   if (harry.group) scene.remove(harry.group);
-  harry.group = makeHarry();
-  harry.c = randInt(1, COLS-3);
-  harry.r = randInt(1, ROWS-3);
+  if (!harry.group) harry.group = makeHarry(); // one Harry for all levels: his model is 29 MB
+  harry.group.visible = true;
+  Object.assign(harry, randomOpenGround());
+  harry.safeTimer = 20;
   harry.l = SKY;
   harry.fallen = false;
   harry.group.position.set(worldX(harry.c), getFloorY(harry.c, harry.r, harry.l), worldZ(harry.r));
   harry.group.rotation.y = Math.atan2(-(worldX(harry.c)), -(worldZ(harry.r)));
   scene.add(harry.group);
   harry.state = 'present';
-  harry.timer = cfg.harryLeaves ? randInt(8, 15) : Infinity;
-  harry.nextLeave = cfg.harryLeaves ? randInt(8, 15) : Infinity;
+  harry.timer = cfg.harryLeaves ? randInt(25, 45) : Infinity;
+  harry.nextLeave = cfg.harryLeaves ? randInt(25, 45) : Infinity;
   harry.moveTimer = randInt(120, 240);
   harry.project = 'wander';
   harry.projectTimer = randInt(5, 10);
@@ -1445,8 +1971,8 @@ async function initLevel(idx) {
   harry.rampDir = null; harry.rampStep = 0;
   harry.rampStartC = null; harry.rampStartR = null;
 
-  // Wombat position
-  wombat.c = sc;
+  // Wombat starts on the grass beside the shaft, not hanging over it
+  wombat.c = sc - 1;
   wombat.r = sr;
   wombat.l = SKY;
   wombat.facing = 0; // facing north (-r)
@@ -1457,12 +1983,17 @@ async function initLevel(idx) {
   wombat.sniffCooldown = 0;
   wombat.callCooldown = 0;
   wombat.sniffActive = 0;
+  wombat.bumpTimer = 0;
+  heldMoves = [];
+  queuedMove = null;
+  if (viewMode !== 'overhead') { cameraAngle = FACING_VIEW[0]; turnTarget = null; }
+  if (!wombat.mesh) setWombatMesh(createFallbackWombat()); // still downloading: play with the stand-in
+  if (wombat.mesh) wombat.mesh.position.set(worldX(wombat.c), getFloorY(wombat.c, wombat.r, wombat.l), worldZ(wombat.r));
 
   // AI Wombat
   if (aiWombat.mesh) scene.remove(aiWombat.mesh);
   aiWombat = {
-    c: randInt(1, COLS-2),
-    r: randInt(1, ROWS-2),
+    ...randomOpenGround(),
     l: SKY,
     facing: 0,
     mesh: createWombatMesh(0x1a3c6e, 0.9),
@@ -1497,9 +2028,14 @@ async function startGame() {
     return;
   }
   try { audioCtx.resume(); } catch(e) {}
+  document.getElementById('startBtn').blur();
   document.getElementById('overlay').classList.add('hidden');
-  score = 0;
-  await initLevel(0);
+  document.getElementById('ui').inert = false;
+  // Losing retries the same level; winning (or a first start) begins at level 1
+  const retry = state === 'gameover';
+  score = retry ? levelStartScore : 0;
+  state = 'loading';
+  await initLevel(retry ? levelIndex : 0);
   state = 'playing';
 }
 
@@ -1510,57 +2046,69 @@ async function nextLevel() {
     showOverlay('You did it!', 'Every item on Harry\'s Boplist is safe in the wheelbarrow. Harry is one happy wombat-herd.', 'Play Again');
   } else {
     await initLevel(levelIndex + 1);
+    state = 'playing';
   }
 }
 
+function overlayOpen() { return !document.getElementById('overlay').classList.contains('hidden'); }
 function showOverlay(title, text, btn) {
   document.getElementById('overlay').querySelector('h2').textContent = title;
   document.getElementById('overlay').querySelector('p').innerHTML = text;
   document.getElementById('startBtn').textContent = btn;
   document.getElementById('overlay').classList.remove('hidden');
+  document.getElementById('ui').inert = true; // keep Tab inside the overlay
+  setTimeout(() => { if (overlayOpen()) document.getElementById('startBtn').focus(); }, 800); // not at once, or a Space meant for the game would press it
 }
 
+let messageTimer = 0;
 function showMessage(text) {
   const el = document.getElementById('message');
   el.textContent = text;
   el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 2000);
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
 document.getElementById('startBtn').addEventListener('click', async () => {
-  if (state === 'win' || state === 'gameover') await startGame();
-  else await startGame();
+  await startGame();
 });
 
-document.getElementById('followAiBtn').addEventListener('click', () => {
-  const btn = document.getElementById('followAiBtn');
-  if (cameraTarget === 'ai') {
-    cameraTarget = 'player';
-    btn.textContent = 'Follow AI Wombat';
-  } else {
-    cameraTarget = 'ai';
-    btn.textContent = 'Follow Player Wombat';
-  }
-  updateCamera();
+function setCameraTarget(who) {
+  cameraTarget = who;
+  setText('followAiBtn', who === 'ai' ? 'Back to my wombat' : 'Follow AI wombat');
+}
+document.getElementById('followAiBtn').addEventListener('click', e => {
+  if (cameraTarget !== 'ai') setView('overhead');
+  setCameraTarget(cameraTarget === 'ai' ? 'player' : 'ai');
+  e.currentTarget.blur(); // or Space would press the button again
+});
+document.getElementById('viewBtn').addEventListener('click', e => {
+  cycleView();
+  e.currentTarget.blur();
 });
 
 // Input
+const MOVE_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'i', 'k', 'pageup', 'pagedown'];
+const GAME_KEYS = new Set([...MOVE_KEYS, ' ', 'shift', 'e', 'q', 'r', 'p', 'h', 'v']);
+function isMoveKey(k) { return MOVE_KEYS.includes(k); }
+
 function getCameraRelativeMove(k) {
   // Convert WASD/arrows to screen-relative cardinal grid moves.
   // W/Up = toward top of viewport, D/Right = toward right of viewport, etc.
   const lower = k.toLowerCase();
-  const isUp    = lower === 'w' || k === 'ArrowUp';
-  const isDown  = lower === 's' || k === 'ArrowDown';
-  const isLeft  = lower === 'a' || k === 'ArrowLeft';
-  const isRight = lower === 'd' || k === 'ArrowRight';
+  const isUp    = lower === 'w' || k === 'arrowup';
+  const isDown  = lower === 's' || k === 'arrowdown';
+  const isLeft  = lower === 'a' || k === 'arrowleft';
+  const isRight = lower === 'd' || k === 'arrowright';
   if (!isUp && !isDown && !isLeft && !isRight) return null;
 
   // Camera looks from (sin(a), cos(a)); forward into screen is (-sin(a), -cos(a)) in (x,z)
   // Right on screen is (cos(a), -sin(a)).
-  const fx = -Math.sin(cameraAngle);
-  const fz = -Math.cos(cameraAngle);
-  const rx =  Math.cos(cameraAngle);
-  const rz = -Math.sin(cameraAngle);
+  const angle = viewAngle();
+  const fx = -Math.sin(angle);
+  const fz = -Math.cos(angle);
+  const rx =  Math.cos(angle);
+  const rz = -Math.sin(angle);
 
   let vx = 0, vz = 0;
   if (isUp)    { vx = fx; vz = fz; }
@@ -1580,9 +2128,12 @@ function getCameraRelativeMove(k) {
   return { dc: -1, dr: 0 };
 }
 
-function handleKey(k) {
-  if (state !== 'playing' || wombat.moving) return;
-  const lower = k.toLowerCase();
+function handleKey(k, move = getCameraRelativeMove(k)) {
+  if (state !== 'playing') return;
+  const lower = k;
+  if (lower === 'h') toggleHelp();
+  if (lower === 'v') cycleView();
+  if (isMoveKey(k) && wombat.moving) { queuedMove = { k, move }; return; }
   if (lower === 'e') usePoopWall();
   if (lower === 'q') useSniff();
   if (lower === 'r') callHarry();
@@ -1590,21 +2141,30 @@ function handleKey(k) {
 
   // Space toggles item pickup/drop, or dirt cube pickup/drop
   if (lower === ' ') {
+    // Treasure always wins over loose dirt
     if (carriedCube) dropCube();
+    else if (carriedItem || itemAt(wombat.c, wombat.r, wombat.l) || treeItemInReach()) togglePickup();
     else if (cubeInFront()) pickupCube();
-    else togglePickup();
+    else showMessage('Nothing to pick up here');
+    return;
+  }
+
+  if (viewMode !== 'overhead' && (k === 'arrowleft' || k === 'arrowright')) {
+    turnView(k === 'arrowleft' ? 1 : -1);
+    wombat.bumpTimer = 18; // pace of repeated turns while the key is held
     return;
   }
 
   // Camera-relative direction controls: WASD/arrows move toward that side of the screen
   let dc = 0, dr = 0, dl = 0;
-  const camMove = getCameraRelativeMove(k);
-  if (camMove) {
-    dc = camMove.dc;
-    dr = camMove.dr;
-  } else if (lower === 'i' || k === 'PageUp') {
+  if (move) {
+    dc = move.dc;
+    dr = move.dr;
+    // After free-looking with the mouse, line the view up with the tunnel again
+    if (viewMode !== 'overhead' && !mouseDown) turnTo(nearestQuarter(viewAngle()));
+  } else if (lower === 'i' || k === 'pageup') {
     dl = -1;
-  } else if (lower === 'k' || k === 'PageDown') {
+  } else if (lower === 'k' || k === 'pagedown') {
     dl = 1;
   }
 
@@ -1613,19 +2173,22 @@ function handleKey(k) {
   if (!dc && !dr && !dl) return;
 
   // Face the direction of horizontal movement
-  if (dc === 0 && dr === -1) wombat.facing = 0;      // north
+  // (in first person you keep looking ahead while stepping sideways or back)
+  if (viewMode === 'first') wombat.facing = facingFromAngle(viewAngle());
+  else if (dc === 0 && dr === -1) wombat.facing = 0; // north
   else if (dc === 1 && dr === 0) wombat.facing = 1;  // east
   else if (dc === 0 && dr === 1) wombat.facing = 2;  // south
   else if (dc === -1 && dr === 0) wombat.facing = 3; // west
 
   // Shift + direction = push the object in front one cell (wombat stays put)
-  if (keys['Shift'] || keys['shift']) {
+  if (keys['shift']) {
     pushObject(dc, dr, dl);
     return;
   }
 
   wombat.dir = { c: dc, r: dr, l: dl };
   tryMove();
+  if (!wombat.moving) wombat.bumpTimer = 24; // don't hammer a wall while the key is held
 }
 
 function cubeInFront() {
@@ -1653,15 +2216,14 @@ function dropCube() {
   const fd = FACING_DIRS[wombat.facing];
   const c = wombat.c + fd.c;
   const r = wombat.r + fd.r;
-  const l = wombat.l;
+  const l = Math.max(wombat.l, SURFACE);
   if (!canPlaceDirtCube(c, r, l)) {
     showMessage('No room to drop cube here');
     return;
   }
   carriedCube.c = c; carriedCube.r = r; carriedCube.l = l;
-  carriedCube.onCube = false; carriedCube.under = null;
-  setObjectPosition(carriedCube);
-  scene.add(carriedCube.mesh);
+  carriedCube.placed = false;
+  carriedCube.mesh.scale.setScalar(1);
   dirtCubes.push(carriedCube);
   carriedCube = null;
   if (fillHole(c, r, l)) return;
@@ -1750,28 +2312,12 @@ function pushObject(dc, dr, dl) {
   }
 
   // Move objects one cell forward in reverse order so they don't overlap
-  let targetCube = dirtCubeAt(cc, rr, ll);
   for (let i = chain.length - 1; i >= 0; i--) {
     const entry = chain[i];
     const obj = entry.obj;
     obj.c = cc; obj.r = rr; obj.l = ll;
-    if (entry.kind === 'item') {
-      obj.under = targetCube || null;
-      obj.onCube = !!targetCube;
-      setItemPosition(obj);
-    } else {
-      obj.under = targetCube || null;
-      obj.onCube = !!targetCube;
-      setObjectPosition(obj);
-      if (entry.kind === 'cube' && fillHole(cc, rr, ll)) {
-        // Cube filled a hole and was consumed
-        cc -= dc; rr -= dr; ll -= dl;
-        targetCube = dirtCubeAt(cc, rr, ll);
-        continue;
-      }
-    }
+    if (entry.kind === 'cube') fillHole(cc, rr, ll);
     cc -= dc; rr -= dr; ll -= dl;
-    targetCube = dirtCubeAt(cc, rr, ll);
   }
   sfx('dig');
 }
@@ -1779,9 +2325,8 @@ function pushObject(dc, dr, dl) {
 function fillHole(c, r, l) {
   // Drop a dirt cube into a surface hole to patch it so Harry (and objects) won't fall through
   if (l !== SURFACE || tileAt(c, r, l) !== AIR) return false;
+  if (occupiedByCharacter(c, r, l) || itemAt(c, r, l) || rockAt(c, r, l) || boulderOccupies(c, r, l)) return false;
   setTile(c, r, l, DIRT);
-  removeBlockMesh(c, r, l);
-  buildBlock(c, r, l, DIRT);
   const cube = dirtCubeAt(c, r, l);
   if (cube) {
     scene.remove(cube.mesh);
@@ -1792,41 +2337,52 @@ function fillHole(c, r, l) {
   return true;
 }
 
-function checkHarryFall(dugC, dugR, dugL) {
-  // If Harry was standing on the dug tile, he drops one layer
-  if (harryAt(dugC, dugR, dugL)) {
-    if (harry.l + 1 < LAYERS) {
-      harry.l++;
-      harry.fallen = true;
-      showMessage('Harry fell into the burrow!');
+
+function settleHarry() {
+  // Harry drops down any hole he is standing over
+  if (harry.state !== 'present' && !harry.fallen) return;
+  const start = harry.l;
+  while (harry.l < BEDROCK_LAYER - 1 && !solidAt(harry.c, harry.r, harry.l + 1) && !boulderOccupies(harry.c, harry.r, harry.l + 1)) harry.l++;
+  if (harry.l > start && !harry.fallen) {
+    harry.fallen = true;
+    sfx('hit');
+    showMessage('Harry fell down a hole! Go bump into him to boost him out.');
+  }
+}
+function isOpenGround(c, r) {
+  // Solid grass with nothing in the way: a safe place to stand
+  return c >= 0 && c < COLS && r >= 0 && r < ROWS && solidAt(c, r, SURFACE) && isPassable(c, r, SKY) && !rockAt(c, r, SURFACE);
+}
+function nearestOpenGround(c, r) {
+  let best = null, bestD = Infinity;
+  for (let rr = 0; rr < ROWS; rr++) {
+    for (let cc = 0; cc < COLS; cc++) {
+      const d = Math.hypot(cc - c, rr - r);
+      if (d < bestD && isOpenGround(cc, rr)) { best = { c: cc, r: rr }; bestD = d; }
     }
   }
+  return best;
 }
-
-function supportsHarry(c, r, l) {
-  // Harry floats in the sky, stands on solid dirt/bedrock/cube otherwise
-  if (l < 0 || l >= LAYERS) return false;
-  if (l === SKY) return true;
-  if (tileAt(c, r, l) !== AIR) return true;
-  if (dirtCubeAt(c, r, l)) return true;
-  return false;
+function randomOpenGround() {
+  for (let i = 0; i < 300; i++) {
+    const c = randInt(1, COLS - 2), r = randInt(1, ROWS - 2);
+    if (isOpenGround(c, r)) return { c, r };
+  }
+  return nearestOpenGround(1, 1) || { c: 1, r: 1 };
 }
-function settleHarry() {
-  // Let Harry fall until something supports him
-  let fell = false;
-  while (harry.l + 1 < LAYERS && !supportsHarry(harry.c, harry.r, harry.l)) {
-    harry.l++;
-    fell = true;
-  }
-  if (fell) {
-    harry.fallen = true;
-    showMessage('Harry fell into a hole!');
-  }
+function rescueHarry() {
+  const spot = nearestOpenGround(harry.c, harry.r);
+  if (!spot) return false;
+  harry.c = spot.c; harry.r = spot.r; harry.l = SKY;
+  harry.fallen = false;
+  harry.safeTimer = 45; // seconds of being careful (and left alone)
+  sfx('check');
+  showMessage('You boosted Harry back up to the grass!');
+  return true;
 }
 function canHarryEnter(c, r, l) {
-  // Harry can be pushed onto grass/sky, into air, or onto a dirt cube, but not through solid obstacles.
   if (c < 0 || c >= COLS || r < 0 || r >= ROWS || l < 0 || l >= LAYERS) return false;
-  if (l === SKY) return true;
+  if (l === SKY) return isPassable(c, r, SKY);
   const t = tileAt(c, r, l);
   if (t === BEDROCK) return false;
   if (t === DIRT && l > SURFACE) return false; // underground dirt is solid to Harry
@@ -1838,98 +2394,45 @@ function canHarryEnter(c, r, l) {
 function canHarryWanderTo(c, r, l) {
   // Harry only moves horizontally on his own. He cannot climb up or down ramps
   // or get out of a hole by himself; the wombat must push him.
-  if (l !== harry.l) return false;
+  if (l !== harry.l || harry.fallen) return false;
+  // He usually notices a hole, but not always
+  if (l === SKY && !solidAt(c, r, SURFACE) && (harry.safeTimer > 0 || Math.random() > 0.08)) return false;
   if (!canHarryEnter(c, r, l)) return false;
   if (treeAt(c, r, l)) return false;
   return true;
 }
 
 function pushHarry(fd) {
-  // If the wombat is above Harry, try to lift him up first (e.g., out of a filled hole)
-  if (harry.l > SKY && wombat.l < harry.l) {
-    const upL = harry.l - 1;
-    if (canHarryEnter(harry.c, harry.r, upL)) {
-      harry.l = upL;
-      settleHarry();
-      if (harry.l === SKY && !harry.fallen) {
-        harry.fallen = false;
-        showMessage('Harry is back on solid ground!');
-      }
-      return true;
-    }
-  }
-
-  // Try to push Harry one cell in the given direction
-  const nc = harry.c + fd.c;
-  const nr = harry.r + fd.r;
-  const nl = harry.l;
-  if (!canHarryEnter(nc, nr, nl)) return false;
-  harry.c = nc; harry.r = nr;
+  if (harry.fallen) return rescueHarry();
+  if (!canHarryEnter(harry.c + fd.c, harry.r + fd.r, harry.l)) return false;
+  harry.c += fd.c; harry.r += fd.r;
   settleHarry();
-  if (harry.l === SKY && !harry.fallen) {
-    harry.fallen = false;
-    showMessage('Harry is back on solid ground!');
-  }
   return true;
 }
 
-function tryPushDirtCube(cube, dc, dr, dl) {
-  // Try to push a loose dirt cube one cell in the given direction (used by AI and chain push)
-  const bc = cube.c + dc;
-  const br = cube.r + dr;
-  const bl = cube.l + dl;
-  if (!canPushObjectTo(bc, br, bl)) return false;
-  const targetCube = dirtCubeAt(bc, br, bl);
-  cube.c = bc; cube.r = br; cube.l = bl;
-  cube.under = targetCube || null;
-  cube.onCube = !!targetCube;
-  setObjectPosition(cube);
-  if (fillHole(bc, br, bl)) return true;
-  return true;
-}
 
 function spawnDigCubes(c, r, l, dc, dr, dl) {
-  // Digging a full block produces exactly 4 small dirt cubes.
-  // The wombat always kicks them somewhere: behind first, then down, then up,
-  // then any other horizontal neighbor. Anything still left is stacked in the
-  // dug cell. Cubes kicked into the air (e.g. "up") will fall on the next update.
-  dc = dc || 0; dr = dr || 0; dl = dl || 0;
-  const candidates = [];
-  // 1) behind the wombat (opposite to movement)
-  candidates.push({ c: c - dc, r: r - dr, l: l - dl });
-  // 2) down
-  candidates.push({ c: c, r: r, l: l + 1 });
-  // 3) up
-  candidates.push({ c: c, r: r, l: l - 1 });
-  // 4) other horizontal neighbors
-  const horiz = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-  for (const [hc, hr] of horiz) {
-    if (hc === -dc && hr === -dr) continue; // already tried "behind"
-    candidates.push({ c: c + hc, r: r + hr, l: l });
-  }
-
-  const spawned = [];
-  for (const p of candidates) {
-    if (spawned.length >= 4) break;
-    if (p.c === c && p.r === r && p.l === l) continue; // dug cell is reserved for stacking
-    if (canPlaceDirtCube(p.c, p.r, p.l)) {
-      const cube = { c: p.c, r: p.r, l: p.l, mesh: createDirtCube(), onCube: false, under: null, halfHeight: BLOCK * 0.125 };
-      setObjectPosition(cube);
-      scene.add(cube.mesh);
-      dirtCubes.push(cube);
-      spawned.push(cube);
+  // Digging a full block produces 4 small dirt cubes: kicked out onto the grass at
+  // the surface, otherwise behind the wombat with the rest left in the dug cell.
+  dc = dc || 0; dr = dr || 0;
+  const spots = [];
+  if (l === SURFACE) {
+    for (const d of FACING_DIRS) {
+      if (d.c === dc && d.r === dr) continue; // not where the wombat is heading
+      if (solidAt(c + d.c, r + d.r, SURFACE) && canPlaceDirtCube(c + d.c, r + d.r, SURFACE)) spots.push({ c: c + d.c, r: r + d.r, l });
     }
+  } else if ((dc || dr) && canPlaceDirtCube(c - dc, r - dr, l)) {
+    spots.push({ c: c - dc, r: r - dr, l });
   }
-
-  // Stack any remaining cubes in the dug cell itself (there is always room to stack)
-  let under = dirtCubeAt(c, r, l) || null;
-  while (spawned.length < 4) {
-    const cube = { c: c, r: r, l: l, mesh: createDirtCube(), onCube: !!under, under: under, halfHeight: BLOCK * 0.125 };
-    setObjectPosition(cube);
+  if (!spots.length || l !== SURFACE) spots.push({ c, r, l });
+  const spawned = [];
+  for (let i = 0; i < 4; i++) {
+    const p = spots[i % spots.length];
+    const cube = { c: p.c, r: p.r, l: p.l, mesh: createDirtCube(), halfHeight: BLOCK * 0.125 };
+    cube.mesh.position.set(worldX(c), worldY(l), worldZ(r)); // flies out of the dug block
     scene.add(cube.mesh);
     dirtCubes.push(cube);
     spawned.push(cube);
-    under = cube;
   }
   return spawned;
 }
@@ -1939,8 +2442,6 @@ function digAndDisplace(nc, nr, nl, dc, dr, dl, digColor) {
   // spawnDigCubes always creates 4 cubes, so this should never happen.
   if (spawned.length === 0) return false;
   setTile(nc, nr, nl, AIR);
-  removeBlockMesh(nc, nr, nl);
-  checkHarryFall(nc, nr, nl);
   revealItems(nc, nr, nl);
   moveWombatTo(nc, nr, nl);
   sfx('dig');
@@ -1949,213 +2450,74 @@ function digAndDisplace(nc, nr, nl, dc, dr, dl, digColor) {
 }
 
 function tryMove() {
-  const dc = wombat.dir.c, dr = wombat.dir.r, dl = wombat.dir.l;
-  const nc = wombat.c + dc;
-  const nr = wombat.r + dr;
-  const nl = wombat.l + dl;
+  const { c: dc, r: dr, l: dl } = wombat.dir;
+  const nc = wombat.c + dc, nr = wombat.r + dr, nl = wombat.l + dl;
+  const blocked = msg => { showMessage(msg); sfx('hit'); };
 
-  // Layer change only (I/K)
-  if (!dc && !dr && dl !== 0) {
-    if (wombat.l === SKY && dl === 1) {
-      // Descend from sky to surface
-      moveWombatTo(wombat.c, wombat.r, SURFACE);
-      return;
-    }
-    if (wombat.l === SURFACE && dl === -1) {
-      // Ascend from surface to sky
-      moveWombatTo(wombat.c, wombat.r, SKY);
-      return;
-    }
-    if (wombat.l > SURFACE && dl === -1) {
-      // Climb/dig up one underground layer
-      const targetL = wombat.l - 1;
-      if (targetL < SURFACE) {
-        showMessage('Use I at the surface to climb back to the sky.');
-        return;
-      }
-      const t = tileAt(wombat.c, wombat.r, targetL);
-      if (t === DIRT) {
-        digAndDisplace(wombat.c, wombat.r, targetL, 0, 0, -1, 0xa07040);
-      } else if (isPassable(wombat.c, wombat.r, targetL)) {
-        moveWombatTo(wombat.c, wombat.r, targetL);
-      }
-      return;
-    }
-    if (wombat.l >= SURFACE && dl === 1) {
-      // Dig/move down one layer
-      const targetL = wombat.l + 1;
-      if (targetL >= LAYERS) {
-        showMessage('Bedrock — can\'t dig here!');
-        sfx('hit');
-        return;
-      }
-      const t = tileAt(wombat.c, wombat.r, targetL);
-      if (t === DIRT) {
-        // When digging down from the surface, remove the grass block too so a hole is visible
-        if (wombat.l === SURFACE && tileAt(wombat.c, wombat.r, SURFACE) === DIRT) {
-          setTile(wombat.c, wombat.r, SURFACE, AIR);
-          removeBlockMesh(wombat.c, wombat.r, SURFACE);
-          checkHarryFall(wombat.c, wombat.r, SURFACE);
-        }
-        digAndDisplace(wombat.c, wombat.r, targetL, 0, 0, 1, 0xa07040);
-      } else if (isPassable(wombat.c, wombat.r, targetL)) {
-        moveWombatTo(wombat.c, wombat.r, targetL);
-      }
-    }
-    return;
-  }
-
-  // Sky movement: free horizontal flight, no digging
-  if (wombat.l === SKY) {
-    if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) return;
-    if (harryAt(nc, nr, SKY)) {
-      if (pushHarry({c: dc, r: dr, l: 0})) moveWombatTo(nc, nr, SKY);
-      return;
-    }
-    moveWombatTo(nc, nr, SKY);
-    return;
-  }
-
-  // Surface movement (l=SURFACE, no vertical) — grass is diggable
-  if (wombat.l === SURFACE && dl === 0) {
-    if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) return;
-    if (boulderOccupies(nc, nr, SURFACE)) {
-      showMessage('Blocked by boulder');
-      sfx('hit');
-      return;
-    }
-    if (treeAt(nc, nr, SURFACE)) {
-      showMessage('A tree blocks the way');
-      sfx('hit');
-      return;
-    }
-    if (harryAt(nc, nr, SURFACE)) {
-      if (pushHarry({c: dc, r: dr, l: 0})) moveWombatTo(nc, nr, SURFACE);
-      return;
-    }
-    const targetCube = dirtCubeAt(nc, nr, SURFACE);
-    if (targetCube) {
-      // Climb over the small dirt cube
-      moveWombatTo(nc, nr, SURFACE);
-      return;
-    }
-    const targetRock = rockAt(nc, nr, SURFACE);
-    if (targetRock) {
-      const bc = nc + dc, br = nr + dr, bl = SURFACE;
-      if (canPushObjectTo(bc, br, bl)) {
-        const targetCube = dirtCubeAt(bc, br, bl);
-        targetRock.c = bc; targetRock.r = br; targetRock.l = bl;
-        targetRock.under = targetCube || null;
-        targetRock.onCube = !!targetCube;
-        setObjectPosition(targetRock);
-        moveWombatTo(nc, nr, SURFACE);
-        sfx('dig');
-        spawnParticles(nc, nr, SURFACE, 0x888888, 5);
-      }
-    } else if (tileAt(nc, nr, SURFACE) === DIRT) {
-      // Dig through grass; displaced dirt becomes a small cube behind the wombat
-      digAndDisplace(nc, nr, SURFACE, dc, dr, 0, 0x5a8a4a);
-    } else if (isPassable(nc, nr, SURFACE)) {
-      moveWombatTo(nc, nr, SURFACE);
-    }
-    return;
-  }
-
-  // Underground movement
-  if (nl < 0 || nl >= LAYERS) return;
-  const t = tileAt(nc, nr, nl);
-  const pushRock = rockAt(nc, nr, nl);
-
-  if (boulderOccupies(nc, nr, nl)) {
-    showMessage('Blocked by boulder');
-    sfx('hit');
-    return;
-  }
-
+  if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) return blocked('That\'s the edge of the yard');
+  if (nl < SKY) return;
+  if (nl >= BEDROCK_LAYER) return blocked('Bedrock — can\'t dig here!');
+  if (treeAt(nc, nr, nl)) return blocked(dl > 0 ? 'Tree roots — dig somewhere else' : nl === SKY ? 'A tree blocks the way' : 'Tree roots — go round, or dig deeper');
+  if (boulderOccupies(nc, nr, nl === SKY ? SURFACE : nl)) return blocked('Blocked by boulder — dig around it');
   if (harryAt(nc, nr, nl)) {
-    if (pushHarry({c: dc, r: dr, l: dl})) moveWombatTo(nc, nr, nl);
+    if (!pushHarry({ c: dc, r: dr, l: dl })) return blocked('Harry won\'t budge');
+    return moveWombatTo(nc, nr, nl);
+  }
+  if (nl === SKY) return moveWombatTo(nc, nr, nl);
+
+  const rock = rockAt(nc, nr, nl);
+  if (rock) {
+    if (dl || !canPushObjectTo(nc + dc, nr + dr, nl)) return blocked('That rock is stuck — dig around it');
+    rock.c += dc; rock.r += dr;
+    moveWombatTo(nc, nr, nl);
+    sfx('dig');
+    spawnParticles(nc, nr, nl, 0x888888, 5);
     return;
   }
-
-  const targetCube = dirtCubeAt(nc, nr, nl);
-  if (targetCube) {
-    // Climb over the small dirt cube
-    moveWombatTo(nc, nr, nl);
-    return;
-  }
-
-  if (pushRock) {
-    const bc = nc + dc, br = nr + dr, bl = nl + dl;
-    if (canPushObjectTo(bc, br, bl)) {
-      // Push rock
-      const targetCube = dirtCubeAt(bc, br, bl);
-      pushRock.c = bc; pushRock.r = br; pushRock.l = bl;
-      pushRock.under = targetCube || null;
-      pushRock.onCube = !!targetCube;
-      setObjectPosition(pushRock);
-      moveWombatTo(nc, nr, nl);
-      sfx('dig');
-      spawnParticles(nc, nr, nl, 0x888888, 5);
-    }
-  } else if (t === DIRT) {
-    // Dig; displaced dirt becomes a small cube behind the wombat
-    digAndDisplace(nc, nr, nl, dc, dr, dl, 0xa07040);
-  } else if (t === AIR && isPassable(nc, nr, nl)) {
-    moveWombatTo(nc, nr, nl);
-  } else if (t === BEDROCK || nl >= LAYERS) {
-    showMessage('Bedrock — can\'t dig here!');
-    sfx('hit');
+  if (poopWalls.some(w => w.c === nc && w.r === nr && w.l === nl)) return blocked('A poop wall is in the way');
+  if (tileAt(nc, nr, nl) === DIRT) {
+    digAndDisplace(nc, nr, nl, dc, dr, dl, nl === SURFACE ? 0x5a8a4a : 0xa07040);
+  } else {
+    moveWombatTo(nc, nr, nl); // open tunnel; loose cubes are climbed over
   }
 }
 
+const MOVE_TICKS = 12;
 function moveWombatTo(c, r, l) {
   wombat.c = c; wombat.r = r; wombat.l = l;
   wombat.moving = true;
-  wombat.moveTimer = 12;
+  wombat.moveTimer = MOVE_TICKS;
+  wombat.from = wombat.mesh ? wombat.mesh.position.clone() : null;
 }
 
 function revealItems(c, r, l) {
   items.forEach(item => {
-    if (Math.round(item.c) === c && Math.round(item.r) === r && Math.round(item.l) === l) {
+    if (!item.inTree && Math.round(item.c) === c && Math.round(item.r) === r && Math.round(item.l) === l) {
+      if (item.found) return;
       item.found = true;
       item.mesh.visible = true;
+      sfx('check');
+      showMessage('Found: ' + ITEM_CATALOG[item.type].name + '!');
     }
   });
 }
 
-function checkTreeItems() {
-  // Show hints when the wombat is near a tree item
-  const item = treeItemInReach();
-  if (item) {
-    showMessage('Press Space to grab ' + ITEM_CATALOG[item.type].name);
-  }
-}
 
 function treeItemInReach() {
-  // A tree item can be grabbed if the wombat is close to it horizontally and vertically
-  if (!wombat.mesh) return null;
-  const wx = wombat.mesh.position.x;
-  const wy = wombat.mesh.position.y;
-  const wz = wombat.mesh.position.z;
-  for (const item of items) {
-    if (!item.inTree || item.delivered || item.stolen) continue;
-    const tree = trees.find(t => t.c === item.c && t.r === item.r && t.hasItem && t.itemType === item.type);
-    if (!tree) continue;
-    const dx = wx - item.mesh.position.x;
-    const dz = wz - item.mesh.position.z;
-    const dist = Math.sqrt(dx * dx + dz * dz);
-    if (dist > BLOCK * 2.0) continue;
-    if (Math.abs(item.mesh.position.y - wy) < BLOCK * 1.2) return item;
-  }
-  return null;
+  // Standing by the trunk is close enough: the wombat headbutts the tree and the item drops
+  if (wombat.l > SURFACE) return null;
+  return items.find(i => i.inTree && !i.stolen && !i.delivered && Math.hypot(i.c - wombat.c, i.r - wombat.r) <= 2.3) || null;
 }
 
 function togglePickup() {
   if (carriedItem) {
     const c = wombat.c, r = wombat.r, l = wombat.l;
-    if (isPassable(c, r, l) && !itemAt(c, r, l)) {
+    if (itemAt(c, r, l)) {
+      showMessage('Something is already lying here');
+    } else {
       carriedItem.c = c; carriedItem.r = r; carriedItem.l = l;
       carriedItem.mesh.visible = true;
+      showMessage('Dropped ' + ITEM_CATALOG[carriedItem.type].name);
       carriedItem = null;
       sfx('drop');
     }
@@ -2178,7 +2540,7 @@ function togglePickup() {
         const tree = trees.find(t => t.c === treeItem.c && t.r === treeItem.r);
         if (tree) { tree.hasItem = false; tree.itemType = null; }
         sfx('pickup');
-        showMessage('Grabbed ' + ITEM_CATALOG[treeItem.type].name + ' from the tree!');
+        showMessage('Grabbed ' + ITEM_CATALOG[treeItem.type].name + ' as it fell from the tree!');
       }
     }
   }
@@ -2211,6 +2573,7 @@ function togglePouch() {
 
   // Take pouch item out so it can be delivered
   if (pouchItem && !carriedItem) {
+    if (carriedCube) return showMessage('Put the dirt cube down first (Space)');
     pouchItem.inPouch = false;
     carriedItem = pouchItem;
     pouchItem = null;
@@ -2228,7 +2591,7 @@ function usePoopWall() {
   const fd = FACING_DIRS[wombat.facing];
   const c = wombat.c - fd.c;
   const r = wombat.r - fd.r;
-  const l = wombat.l;
+  const l = Math.max(wombat.l, SURFACE);
   if (isPassable(c, r, l) && !poopWalls.some(w => w.c === c && w.r === r && w.l === l)) {
     const mesh = createPoopWall(false);
     mesh.position.set(worldX(c), getFloorY(c, r, l) + BLOCK * 0.125, worldZ(r));
@@ -2243,8 +2606,7 @@ function aiDropPoop() {
   if (!aiWombat.mesh) return;
   const c = aiWombat.c;
   const r = aiWombat.r;
-  const l = aiWombat.l;
-  if (l !== SURFACE && l !== SKY) return;
+  const l = Math.max(aiWombat.l, SURFACE);
   if (!isPassable(c, r, l) || poopWalls.some(w => w.c === c && w.r === r && w.l === l)) return;
   const mesh = createPoopWall(true);
   mesh.position.set(worldX(c), getFloorY(c, r, l) + BLOCK * 0.125, worldZ(r));
@@ -2254,15 +2616,45 @@ function aiDropPoop() {
   sfx('poop');
 }
 
+function scentTargets() {
+  // Only things still on the Boplist, and not already in paw or pouch
+  return items.filter(i => !i.delivered && !i.stolen && i !== carriedItem && i !== pouchItem &&
+    boplist.some(b => b.type === i.type && !b.done) &&
+    !(carriedItem && carriedItem.type === i.type) && !(pouchItem && pouchItem.type === i.type));
+}
 function useSniff() {
   if (wombat.sniffCooldown > 0) return;
-  wombat.sniffActive = 120;
-  wombat.sniffCooldown = 360;
+  const targets = scentTargets();
+  if (!targets.length) { showMessage('Nothing left to sniff out'); return; }
+  const dist = i => Math.abs(i.c - wombat.c) + Math.abs(i.r - wombat.r) + Math.abs(i.l - wombat.l);
+  scentItem = targets.reduce((best, i) => dist(i) < dist(best) ? i : best);
+  wombat.sniffActive = 300;
+  wombat.sniffCooldown = 180;
   sfx('sniff');
+  showMessage('You smell ' + ITEM_CATALOG[scentItem.type].name + '!');
+}
+function directionsTo(target) {
+  // Directions as key presses, for whichever way the camera faces: "3×D · 2×W · 4×K"
+  const parts = [];
+  const dc = target.c - wombat.c, dr = target.r - wombat.r;
+  for (const k of ['w', 'a', 's', 'd']) {
+    const m = getCameraRelativeMove(k);
+    const n = dc * m.dc + dr * m.dr;
+    if (n > 0) parts.push(n + '×' + k.toUpperCase());
+  }
+  const dl = (target.inTree ? SKY : target.l) - wombat.l;
+  if (dl > 0 && treeAt(target.c, target.r, wombat.l)) parts.unshift(dl + '×K (down)'); // a trunk stands over it: tunnel in below the roots
+  else if (dl > 0) parts.push(dl + '×K (down)');
+  if (dl < 0) parts.push(-dl + '×I (up)');
+  return parts.join(' · ') || 'right here';
 }
 
 function callHarry() {
-  if (wombat.callCooldown > 0 || harry.state === 'present') return;
+  if (wombat.callCooldown > 0) return;
+  if (harry.state === 'present') {
+    showMessage(harry.fallen ? 'Harry yells: "I\'m down here!"' : 'Harry is already here');
+    return;
+  }
   harry.state = 'returning';
   harry.timer = 2;
   wombat.callCooldown = 300;
@@ -2271,69 +2663,75 @@ function callHarry() {
 }
 
 // Game logic
-function update() {
-  if (state !== 'playing') return 0;
+function update(dt) {
+  // One fixed 1/60 s step, so the game runs at the same speed on every display
+  if (state !== 'playing') return;
   frameCount++;
-  const dt = clock.getDelta();
 
   if (wombat.poopCooldown > 0) wombat.poopCooldown--;
   if (wombat.sniffCooldown > 0) wombat.sniffCooldown--;
   if (wombat.callCooldown > 0) wombat.callCooldown--;
   if (wombat.sniffActive > 0) wombat.sniffActive--;
+  if (scentItem && !scentTargets().includes(scentItem)) scentItem = null;
 
   updateWombat(dt);
   updateHarry(dt);
   if (harry.state === 'absent') updateThieves(dt);
-  else thieves.forEach(t => scene.remove(t.mesh));
+  else if (thieves.length) clearThieves(true);
   updateParticles(dt);
-  updateBoulders();
-  updateDirtCubes();
-  updateRocks();
-  updateItems();
+  updatePhysics();
   checkDeliveries();
-  checkTreeItems();
   updateAIWombat(dt);
-  updateDirtOpacity();
-  updateCamera();
-  updateUI();
 }
 
 function updateWombat(dt) {
   if (!wombat.mesh) return;
+  const pos = wombat.mesh.position;
+  const goal = () => new THREE.Vector3(worldX(wombat.c), wombatY(wombat), worldZ(wombat.r));
 
-  // Smooth interpolation; stand on top of the voxel below the wombat
-  const tx = worldX(wombat.c);
-  const ty = getFloorY(wombat.c, wombat.r, wombat.l);
-  const tz = worldZ(wombat.r);
-  wombat.mesh.position.x += (tx - wombat.mesh.position.x) * 0.25;
-  wombat.mesh.position.y += (ty - wombat.mesh.position.y) * 0.25;
-  wombat.mesh.position.z += (tz - wombat.mesh.position.z) * 0.25;
+  if (wombat.moving && --wombat.moveTimer <= 0) {
+    wombat.moving = false;
+    pos.copy(goal());
+  }
+  if (wombat.bumpTimer > 0) wombat.bumpTimer--;
+  if (!wombat.moving) {
+    const held = !keys['shift'] && !(wombat.bumpTimer > 0) && heldMoves[heldMoves.length - 1];
+    const next = queuedMove || held;
+    queuedMove = null;
+    if (next) handleKey(next.k, next.move);
+  }
+  // Third person: keep walking one way and the camera comes round behind
+  const walking = viewMode === 'third' && wombat.moving && !mouseDown && heldMoves.some(h => h.move);
+  wombat.sideTicks = walking && wombat.facing !== facingFromAngle(viewAngle()) ? (wombat.sideTicks || 0) + 1 : 0;
+  if (wombat.sideTicks > MOVE_TICKS * 3) turnTo(FACING_VIEW[wombat.facing]);
+  // Even speed from cell to cell, so holding a key glides instead of lurching
+  if (wombat.moving && wombat.from) pos.lerpVectors(wombat.from, goal(), 1 - wombat.moveTimer / MOVE_TICKS);
+  else glide(wombat.mesh, ...goal().toArray());
+
+  const blob = wombat.mesh.userData.blob;
+  if (blob) blob.visible = solidAt(wombat.c, wombat.r, wombat.l) || solidAt(wombat.c, wombat.r, wombat.l + 1);
 
   // Face the direction the wombat is pointed
+  if (viewMode === 'first') wombat.facing = facingFromAngle(viewAngle());
   const targetAngle = FACING_ANGLES[wombat.facing];
   let angleDiff = targetAngle - wombat.mesh.rotation.y;
   while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
   while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
   wombat.mesh.rotation.y += angleDiff * 0.2;
 
-  if (wombat.moving) {
-    wombat.moveTimer--;
-    if (wombat.moveTimer <= 0) wombat.moving = false;
-    return;
-  }
-
-  // Carried item follows wombat at mouth height
-  const mouthY = (wombat.mesh.userData.height || 1.5) * 0.85;
-  if (carriedItem && carriedItem.mesh) {
-    carriedItem.mesh.visible = true;
-    carriedItem.mesh.position.copy(wombat.mesh.position);
-    carriedItem.mesh.position.y += mouthY;
-  }
-
-  // Carried dirt cube follows wombat slightly lower
-  if (carriedCube && carriedCube.mesh) {
-    carriedCube.mesh.position.copy(wombat.mesh.position);
-    carriedCube.mesh.position.y += mouthY * 0.75;
+  // Whatever is carried rides on the wombat's back, small enough not to hide it
+  const load = carriedItem || carriedCube;
+  if (load) {
+    const p = wombat.mesh.position;
+    load.mesh.visible = true;
+    if (carriedItem) load.mesh.scale.setScalar(0.55);
+    load.mesh.position.set(p.x, p.y + (wombat.mesh.userData.height || 1.5) + (carriedItem ? 0.4 : 0.3), p.z);
+    if (viewMode === 'first') {
+      // Hold it low in front of your nose instead
+      const fx = -Math.sin(cameraAngle), fz = -Math.cos(cameraAngle);
+      load.mesh.position.set(p.x + fx * 0.95 - fz * 0.35, p.y + EYE_HEIGHT - 0.5, p.z + fz * 0.95 + fx * 0.35);
+      load.mesh.scale.setScalar(carriedItem ? 0.22 : 0.45);
+    } else if (carriedCube) load.mesh.scale.setScalar(1);
   }
 }
 
@@ -2342,7 +2740,6 @@ function deliverItem(item) {
   const bop = boplist.find(b => b.type === item.type && !b.done);
   if (!bop) {
     // Harry already has one of these; he refuses the duplicate
-    item.refuseCooldown = 180;
     item.found = true;
     item.inPouch = false;
     item.mesh.visible = true;
@@ -2350,8 +2747,7 @@ function deliverItem(item) {
     if (pouchItem === item) pouchItem = null;
     // Drop it at the wombat's feet so it is no longer "delivered" to Harry
     item.c = wombat.c; item.r = wombat.r; item.l = wombat.l;
-    item.onCube = false; item.under = null;
-    setItemPosition(item);
+    item.refused = true;
     sfx('hit');
     showMessage('Harry says: "No thanks, I already have a ' + ITEM_CATALOG[item.type].name + '!"');
     return;
@@ -2374,11 +2770,12 @@ function deliverItem(item) {
 }
 
 function checkDeliveries() {
-  if (harry.fallen || harry.state === 'absent') return;
+  if (state !== 'playing' || harry.fallen || harry.state === 'absent') return;
   for (const item of items) {
-    if (!item.found || item.delivered || item.stolen || item.inTree || item.refuseCooldown > 0) continue;
-    if (item.l !== SURFACE) continue;
+    if (!item.found || item.delivered || item.stolen || item.inTree || item.refused) continue;
+    // A held item is wherever the wombat is, not where it was dug up
     const isHeld = (item === carriedItem || item === pouchItem);
+    if ((isHeld ? wombat.l : item.l) > SURFACE) continue;
     const c = isHeld ? wombat.c : item.c;
     const r = isHeld ? wombat.r : item.r;
     if (Math.abs(c - harry.c) <= 1 && Math.abs(r - harry.r) <= 1) {
@@ -2391,7 +2788,7 @@ function nearestLooseCube(c, r, l, maxDist) {
   maxDist = maxDist || 999;
   let best = null, bestDist = Infinity;
   for (const cube of dirtCubes) {
-    if (cube.aiOwned) continue;
+    if (cube.aiOwned || cube.placed || cube.l > SURFACE) continue; // reachable, and not already built with
     const d = Math.abs(cube.c - c) + Math.abs(cube.r - r) + Math.abs(cube.l - l);
     if (d < bestDist && d <= maxDist) {
       bestDist = d;
@@ -2417,11 +2814,9 @@ function harryPlaceCarrying(c, r, l) {
   const cube = harry.carrying;
   if (harry.group) harry.group.remove(cube.mesh);
   cube.c = c; cube.r = r; cube.l = l;
-  const existing = dirtCubeAt(c, r, l);
-  cube.under = existing || null;
-  cube.onCube = !!existing;
-  setObjectPosition(cube);
+  cube.placed = true;
   if (!scene) return false;
+  cube.mesh.position.copy(harry.group.position).y += 2;
   scene.add(cube.mesh);
   dirtCubes.push(cube);
   harry.carrying = null;
@@ -2487,7 +2882,7 @@ function harryProjectTick() {
         const baseC = harry.towerC != null ? harry.towerC : harry.c;
         const baseR = harry.towerR != null ? harry.towerR : harry.r;
         if (harry.c === baseC && harry.r === baseR) {
-          harryPlaceCarrying(baseC, baseR, harry.l);
+          harryPlaceCarrying(baseC, baseR, SURFACE);
         } else {
           harryMoveToward(baseC, baseR);
         }
@@ -2498,7 +2893,7 @@ function harryProjectTick() {
           break;
         }
         if (harry.towerC == null) { harry.towerC = harry.c; harry.towerR = harry.r; }
-        if (Math.abs(harry.c - cube.c) + Math.abs(harry.r - cube.r) <= 1 && harry.l === cube.l) {
+        if (Math.abs(harry.c - cube.c) + Math.abs(harry.r - cube.r) <= 1 && cube.l <= SURFACE) {
           harryPickupCube(cube);
         } else {
           harryMoveToward(cube.c, cube.r);
@@ -2518,8 +2913,8 @@ function harryProjectTick() {
       if (harry.carrying) {
         const targetC = harry.rampStartC + harry.rampDir.c * harry.rampStep;
         const targetR = harry.rampStartR + harry.rampDir.r * harry.rampStep;
-        const targetL = harry.l + harry.rampStep;
-        if (targetL >= LAYERS) { harry.project = 'wander'; break; }
+        const targetL = SURFACE;
+        if (harry.rampStep > 5) { harry.project = 'wander'; break; }
         if (harry.c === targetC && harry.r === targetR) {
           harryPlaceCarrying(targetC, targetR, targetL);
           harry.rampStep++;
@@ -2532,7 +2927,7 @@ function harryProjectTick() {
           harry.project = 'wander';
           break;
         }
-        if (Math.abs(harry.c - cube.c) + Math.abs(harry.r - cube.r) <= 1 && harry.l === cube.l) {
+        if (Math.abs(harry.c - cube.c) + Math.abs(harry.r - cube.r) <= 1 && cube.l <= SURFACE) {
           harryPickupCube(cube);
         } else {
           harryMoveToward(cube.c, cube.r);
@@ -2556,16 +2951,23 @@ function harryProjectTick() {
 }
 
 function updateHarry(dt) {
-  // Update Harry's visual position (supports falling underground and being pushed)
   if (harry.group) {
-    const targetY = getFloorY(harry.c, harry.r, harry.l);
-    harry.group.position.x += (worldX(harry.c) - harry.group.position.x) * 0.15;
-    harry.group.position.y += (targetY - harry.group.position.y) * 0.15;
-    harry.group.position.z += (worldZ(harry.r) - harry.group.position.z) * 0.15;
+    const p = harry.group.position;
+    const dx = worldX(harry.c) - p.x, dz = worldZ(harry.r) - p.z;
+    glide(harry.group, worldX(harry.c), getFloorY(harry.c, harry.r, harry.l), worldZ(harry.r));
+    if (Math.hypot(dx, dz) > 0.3) {
+      let turn = Math.atan2(dx, dz) - harry.group.rotation.y;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      harry.group.rotation.y += turn * 0.2;
+    }
+  }
+  if (harry.safeTimer > 0) harry.safeTimer -= dt;
+  if (harry.fallen) {
+    // Stuck until the wombat reaches him (or he landed right on it)
+    if (harryAt(wombat.c, wombat.r, wombat.l)) rescueHarry();
+    return;
   }
 
-  // Run project-based behavior when present. If he has fallen, he can still
-  // move on the same layer (and on dirt-cube ramps) but cannot climb out on his own.
   if (harry.state === 'present') {
     harry.moveTimer--;
     if (harry.moveTimer <= 0) {
@@ -2574,18 +2976,8 @@ function updateHarry(dt) {
     }
   }
 
-  const projectStatus = document.getElementById('harryProjectStatus');
-  if (projectStatus) projectStatus.textContent = getHarryProjectText();
-
-  if (harry.fallen) {
-    document.getElementById('harryStatus').textContent = 'Harry fell in! Push him back to the surface.';
-  }
-
   // Leave/return cycle (only if the level says Harry wanders off)
-  if (!LEVELS[levelIndex].harryLeaves) {
-    document.getElementById('harryStatus').textContent = 'Harry is watching';
-    return;
-  }
+  if (!LEVELS[levelIndex].harryLeaves) return;
   harry.timer -= dt;
   if (harry.timer <= 0) {
     switch (harry.state) {
@@ -2596,7 +2988,7 @@ function updateHarry(dt) {
         break;
       case 'leaving':
         harry.state = 'absent';
-        harry.timer = randInt(8, 16);
+        harry.timer = randInt(10, 16);
         harry.group.visible = false;
         spawnThieves();
         break;
@@ -2605,19 +2997,26 @@ function updateHarry(dt) {
         harry.timer = 2;
         showMessage('Harry is coming back!');
         break;
-      case 'returning':
+      case 'returning': {
+        const spot = nearestOpenGround(harry.c, harry.r);
+        if (spot) Object.assign(harry, spot, { l: SKY });
         harry.state = 'present';
         harry.group.visible = true;
         harry.timer = harry.nextLeave;
         break;
+      }
     }
   }
-  document.getElementById('harryStatus').textContent = {
-    present: 'Harry is wandering around',
-    leaving: 'Harry is wandering off...',
-    absent: 'Harry is away — protect the loot!',
-    returning: 'Harry is returning'
-  }[harry.state];
+}
+
+function getHarryStatusText() {
+  if (harry.fallen) return 'Stuck ' + harry.l + ' down! Bump him out';
+  switch (harry.state) {
+    case 'leaving': return 'Wandering off...';
+    case 'absent': return 'Away — guard the loot!';
+    case 'returning': return 'Coming back';
+    default: return getHarryProjectText();
+  }
 }
 
 function spawnThieves() {
@@ -2632,83 +3031,119 @@ function spawnThieves() {
   });
 }
 
+function dropLoot(t) {
+  const item = t.holding;
+  if (!item) return;
+  t.holding = null;
+  item.stolen = false;
+  item.c = clamp(t.c, 0, COLS - 1); item.r = t.r; item.l = SKY;
+  item.mesh.position.copy(t.mesh.position);
+  item.mesh.visible = true;
+}
+function clearThieves(harryIsBack) {
+  if (harryIsBack && thieves.some(t => t.holding)) showMessage('Harry scared the thieves into dropping their loot!');
+  thieves.forEach(t => { dropLoot(t); scene.remove(t.mesh); });
+  thieves = [];
+}
+
 function updateThieves(dt) {
-  thieves.forEach(t => {
-    if (t.holding) {
-      // Flee to nearest edge
-      const edge = t.c < COLS/2 ? -2 : COLS+1;
-      moveThiefToward(t, edge, t.r, SURFACE, 4);
-      if (Math.round(t.c) === edge) {
-        t.holding.stolen = true;
-        if (carriedItem === t.holding) carriedItem = null;
-        if (pouchItem === t.holding) pouchItem = null;
-        t.holding.inPouch = false;
-        t.holding = null;
-        sfx('steal');
-        checkGameOver();
-      }
-      return;
+  for (const t of thieves.slice()) {
+    glide(t.mesh, worldX(t.c), getFloorY(clamp(t.c, 0, COLS - 1), t.r, t.l), worldZ(t.r));
+
+    // Catch a thief red-handed and it runs away empty-pawed
+    if (wombat.l <= SURFACE && Math.abs(t.c - wombat.c) + Math.abs(t.r - wombat.r) <= 1) {
+      if (t.holding) showMessage('You made the ' + t.type + ' drop its loot!');
+      dropLoot(t);
+      scene.remove(t.mesh);
+      thieves = thieves.filter(x => x !== t);
+      score += 25;
+      sfx('hit');
+      continue;
     }
 
-    // Find target item
-    const candidates = items.filter(i => !i.delivered && !i.stolen && i.found && !i.inTree && i.l === SURFACE && !i.inPouch && (!carriedItem || carriedItem !== i));
-    const target = candidates.length ? candidates.reduce((best, i) => {
-      const da = Math.abs(i.c - t.c) + Math.abs(i.r - t.r);
-      const db = Math.abs(best.c - t.c) + Math.abs(best.r - t.r);
-      return da < db ? i : best;
-    }, candidates[0]) : null;
+    if (t.holding) {
+      // Flee to the nearest edge
+      const edge = t.c < COLS / 2 ? 0 : COLS - 1;
+      moveThiefToward(t, edge, t.r, 3, dt);
+      if (t.c === edge) {
+        showMessage('A ' + t.type + ' got away with ' + ITEM_CATALOG[t.holding.type].name + '!');
+        t.holding = null;
+        scene.remove(t.mesh);
+        thieves = thieves.filter(x => x !== t);
+        sfx('steal');
+        checkGameOver();
+        if (state !== 'playing') return;
+      }
+      continue;
+    }
 
-    if (target) {
-      moveThiefToward(t, target.c, target.r, SURFACE, 2.5);
-      if (Math.round(t.c) === target.c && Math.round(t.r) === target.r) {
+    const candidates = items.filter(i => isLoose(i) && i.found && i.l <= SURFACE);
+    if (candidates.length) {
+      const dist = i => Math.abs(i.c - t.c) + Math.abs(i.r - t.r);
+      const target = candidates.reduce((best, i) => dist(i) < dist(best) ? i : best);
+      moveThiefToward(t, target.c, target.r, 2.5, dt);
+      if (t.c === target.c && t.r === target.r) {
         t.holding = target;
         target.stolen = true;
         target.mesh.visible = false;
-        sfx('pickup');
+        showMessage('A ' + t.type + ' grabbed ' + ITEM_CATALOG[target.type].name + ' — catch it!');
+        sfx('steal');
       }
     } else {
-      moveThiefToward(t, Math.floor(COLS/2), Math.floor(ROWS/2), SURFACE, 2.5);
+      moveThiefToward(t, Math.floor(COLS / 2), Math.floor(ROWS / 2), 2.5, dt);
     }
-  });
+  }
 }
 
-function moveThiefToward(t, tc, tr, tl, speed) {
-  t.timer = (t.timer || 0) + speed * 0.15;
+function moveThiefToward(t, tc, tr, speed, dt) {
+  // speed is in cells per second
+  t.timer += speed * dt;
   if (t.timer < 1) return;
   t.timer = 0;
 
-  const dc = Math.sign(tc - t.c);
-  const dr = Math.sign(tr - t.r);
-
-  if (dc !== 0 && isPassable(t.c + dc, t.r, t.l)) {
-    t.c += dc;
-  } else if (dr !== 0 && isPassable(t.c, t.r + dr, t.l)) {
-    t.r += dr;
-  }
-
-  // Damage poop walls
-  const wall = poopWalls.find(w => w.c === t.c && w.r === t.r && w.l === t.l);
-  if (wall) {
-    wall.hp--;
-    if (wall.hp <= 0) {
-      scene.remove(wall.mesh);
-      poopWalls = poopWalls.filter(w => w !== wall);
+  const wallAt = (c, r) => poopWalls.find(w => w.c === c && w.r === r && w.l === t.l);
+  const step = stepRoundObstacles(t, tc, tr, (c, r) => isPassable(c, r, t.l) || wallAt(c, r));
+  if (step) {
+    const c = t.c + step[0], r = t.r + step[1];
+    if (isPassable(c, r, t.l)) { t.c = c; t.r = r; return; }
+    const wall = wallAt(c, r); // a poop wall only slows a thief down: it claws through
+    if (wall) {
+      if (--wall.hp <= 0) {
+        scene.remove(wall.mesh);
+        poopWalls = poopWalls.filter(w => w !== wall);
+      }
       sfx('hit');
+      return;
     }
   }
+  const side = FACING_DIRS[randInt(0, 3)];
+  if (isPassable(t.c + side.c, t.r + side.r, t.l)) { t.c += side.c; t.r += side.r; }
+}
 
-  t.mesh.position.x += (worldX(t.c) - t.mesh.position.x) * 0.3;
-  t.mesh.position.y += (getFloorY(t.c, t.r, t.l) - t.mesh.position.y) * 0.3;
-  t.mesh.position.z += (worldZ(t.r) - t.mesh.position.z) * 0.3;
+// First step of the shortest way to a cell, searching outward from that cell until it meets the walker
+function stepRoundObstacles(from, tc, tr, open) {
+  if (from.c === tc && from.r === tr) return null;
+  const seen = new Set([tr * COLS + tc]);
+  const queue = [[tc, tr]];
+  for (const [c, r] of queue) {
+    for (const d of FACING_DIRS) {
+      const nc = c + d.c, nr = r + d.r;
+      if (nc === from.c && nr === from.r) return [-d.c, -d.r];
+      if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS || seen.has(nr * COLS + nc) || !open(nc, nr)) continue;
+      seen.add(nr * COLS + nc);
+      queue.push([nc, nr]);
+    }
+  }
+  return null;
 }
 
 function checkGameOver() {
-  const remaining = items.filter(i => !i.delivered);
-  const stealable = remaining.filter(i => !i.stolen);
-  if (remaining.length > 0 && stealable.length === 0) {
+  // Lost as soon as something on the list can no longer be delivered
+  const lost = boplist.find(b => !b.done && !items.some(i => i.type === b.type && !i.stolen && !i.delivered));
+  if (lost) {
     state = 'gameover';
     sfx('lose');
-    showOverlay('The animals got everything!', 'Harry\'s Boplist is empty-handed. The wombats will have to try again.', 'Try Again');
+    showOverlay('The animals got away with it!', ITEM_CATALOG[lost.type].name + ' is gone for good, and Harry still needs it. Try this level again?', 'Retry Level');
   }
 }
 
@@ -2724,229 +3159,81 @@ function updateParticles(dt) {
   particles = particles.filter(p => p.userData.life > 0);
 }
 
-function cubeUnderIsPresent(cube) {
-  return cube.under && dirtCubes.includes(cube.under) &&
-    Math.round(cube.under.c) === cube.c && Math.round(cube.under.r) === cube.r && cube.under.l === cube.l;
+// Loose objects: everything rests on solid ground, a rock or a boulder, and falls
+// (one shared rule) when that support is dug away.
+function isSupported(o) {
+  const { c, r, l } = o;
+  if (l >= BEDROCK_LAYER - 1) return true;
+  if (l > SKY && solidAt(c, r, l)) return true; // buried, or lying on the grass
+  if (solidAt(c, r, l + 1)) return true;
+  if (rocks.some(k => k !== o && k.c === c && k.r === r && k.l === l + 1)) return true;
+  return boulderOccupies(c, r, l + 1);
+}
+function occupiedByCharacter(c, r, l) {
+  return (wombat.c === c && wombat.r === r && wombat.l === l) || harryAt(c, r, l);
+}
+function isLoose(item) {
+  return !item.delivered && !item.stolen && !item.inTree && item !== carriedItem && item !== pouchItem;
 }
 
-function rollDownRamp(obj) {
-  // If the object is floating, check for a downhill neighbor supported by a block/cube below
-  if (obj.l >= BEDROCK_LAYER) return false;
-  if (obj.l === SKY) return false;
-  const below = obj.l + 1;
-  if (below >= LAYERS) return false;
-  const t = tileAt(obj.c, obj.r, below);
-  if (t === DIRT || t === BEDROCK) return false; // supported by block below
-  if (dirtCubeAt(obj.c, obj.r, below)) return false; // supported by cube below
-  if (cubeUnderIsPresent(obj)) return false; // stacked on a cube in the same cell
-
-  const dirs = FACING_DIRS;
-  for (const d of dirs) {
-    const nc = obj.c + d.c;
-    const nr = obj.r + d.r;
-    if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
-    // Neighbor cell has support one layer below -> slide/roll onto it
-    const nt = tileAt(nc, nr, below);
-    if (nt === DIRT || nt === BEDROCK) {
-      obj.c = nc; obj.r = nr;
-      obj.onCube = false; obj.under = null;
-      return true;
-    }
-    const underCube = dirtCubeAt(nc, nr, below);
-    if (underCube) {
-      obj.c = nc; obj.r = nr;
-      obj.onCube = true;
-      obj.under = underCube;
-      return true;
-    }
-  }
-  return false;
-}
-
-function isDirtCubeSupported(cube) {
-  const l = cube.l;
-  if (l >= BEDROCK_LAYER) return true;
-  // Stacked on another dirt cube in the same cell
-  if (cubeUnderIsPresent(cube)) return true;
-  const below = l + 1;
-  if (below >= LAYERS) return true;
-  const t = tileAt(cube.c, cube.r, below);
-  if (t === DIRT || t === BEDROCK) return true;
-  if (dirtCubeAt(cube.c, cube.r, below)) return true;
-  return false;
-}
-
-function updateDirtCubes() {
-  // Loose dirt cubes fall if the block/cube below is dug away, then roll down ramps
-  let moved = true;
-  let iterations = 0;
-  while (moved && iterations < LAYERS) {
-    moved = false;
-    iterations++;
-    for (const cube of dirtCubes) {
-      if (isDirtCubeSupported(cube)) {
-        // Update under/onCube bookkeeping when resting on a cube in the layer below
-        if (!cubeUnderIsPresent(cube)) {
-          const below = cube.l + 1;
-          if (below < LAYERS) {
-            const underCube = dirtCubeAt(cube.c, cube.r, below);
-            if (underCube) {
-              cube.under = underCube;
-              cube.onCube = true;
-            } else {
-              cube.under = null;
-              cube.onCube = false;
-            }
-          }
-        }
-        continue;
-      }
-      cube.l++;
-      cube.onCube = false; cube.under = null;
-      moved = true;
-    }
-  }
-  // Roll down ramps
-  let rolled = true;
-  iterations = 0;
-  while (rolled && iterations < 4) {
-    rolled = false;
-    iterations++;
-    for (const cube of dirtCubes) {
-      if (rollDownRamp(cube)) rolled = true;
-    }
-  }
-  for (const cube of dirtCubes) setObjectPosition(cube);
-}
-
-function rockUnderIsPresent(rock) {
-  return rock.under && dirtCubes.includes(rock.under) &&
-    Math.round(rock.under.c) === rock.c && Math.round(rock.under.r) === rock.r && rock.under.l === rock.l;
-}
-
-function updateRocks() {
-  // Rocks fall if the block/cube below is dug away, then roll down ramps
-  let moved = true;
-  let iterations = 0;
-  while (moved && iterations < LAYERS) {
-    moved = false;
-    iterations++;
+function updatePhysics() {
+  if (frameCount % 4 === 0) {
     for (const rock of rocks) {
-      const l = rock.l;
-      if (l >= BEDROCK_LAYER) continue; // bottom of world
-      if (rockUnderIsPresent(rock)) {
-        rock.onCube = true;
-        continue; // stacked on a dirt cube in the same cell
-      }
-      const below = l + 1;
-      if (below >= LAYERS) continue;
-      const t = tileAt(rock.c, rock.r, below);
-      if (t === DIRT || t === BEDROCK) {
-        rock.onCube = false; rock.under = null;
-        continue; // supported by block below
-      }
-      if (dirtCubeAt(rock.c, rock.r, below)) {
-        rock.onCube = true;
-        rock.under = dirtCubeAt(rock.c, rock.r, below);
-        continue; // supported by cube below
-      }
-      rock.l++;
-      rock.onCube = false; rock.under = null;
-      moved = true;
+      // Wombats and Harrys are strong enough to hold a rock up until they step away
+      while (!isSupported(rock) && !occupiedByCharacter(rock.c, rock.r, rock.l + 1)) rock.l++;
     }
-  }
-  let rolled = true;
-  iterations = 0;
-  while (rolled && iterations < 4) {
-    rolled = false;
-    iterations++;
-    for (const rock of rocks) {
-      if (rollDownRamp(rock)) rolled = true;
-    }
-  }
-  for (const rock of rocks) setObjectPosition(rock);
-}
-
-function itemUnderIsPresent(item) {
-  return item.under && dirtCubes.includes(item.under) &&
-    Math.round(item.under.c) === item.c && Math.round(item.under.r) === item.r && item.under.l === item.l;
-}
-
-function updateItems() {
-  // Items left on the ground fall if support is removed, then roll down ramps
-  for (const item of items) {
-    if (item.refuseCooldown > 0) item.refuseCooldown--;
-  }
-  let moved = true;
-  let iterations = 0;
-  while (moved && iterations < LAYERS) {
-    moved = false;
-    iterations++;
-    for (const item of items) {
-      if (item.delivered || item.stolen || item === carriedItem || item === pouchItem || item.inTree) continue;
-      const l = item.l;
-      if (l >= BEDROCK_LAYER) continue;
-      if (itemUnderIsPresent(item)) {
-        item.onCube = true;
-        continue; // stacked on a dirt cube in the same cell
-      }
-      const below = l + 1;
-      if (below >= LAYERS) continue;
-      const t = tileAt(item.c, item.r, below);
-      if (t === DIRT || t === BEDROCK) {
-        item.onCube = false; item.under = null;
-        continue; // supported by block below
-      }
-      if (dirtCubeAt(item.c, item.r, below)) {
-        item.onCube = true;
-        item.under = dirtCubeAt(item.c, item.r, below);
-        continue; // supported by cube below
-      }
-      item.l++;
-      item.onCube = false; item.under = null;
-      moved = true;
-    }
-  }
-  let rolled = true;
-  iterations = 0;
-  while (rolled && iterations < 4) {
-    rolled = false;
-    iterations++;
-    for (const item of items) {
-      if (item.delivered || item.stolen || item === carriedItem || item === pouchItem || item.inTree) continue;
-      if (rollDownRamp(item)) rolled = true;
-    }
-  }
-  for (const item of items) {
-    if (item.delivered || item.stolen || item === carriedItem || item === pouchItem || item.inTree) continue;
-    setItemPosition(item);
-  }
-}
-
-function updateBoulders() {
-  // Boulders fall if all four cells beneath are empty and unsupported
-  let moved = true;
-  let iterations = 0;
-  while (moved && iterations < LAYERS) {
-    moved = false;
-    iterations++;
     for (const b of boulders) {
-      if (b.l >= BEDROCK_LAYER) continue;
-      let canFall = true;
-      for (const [cc, rr] of b.cells) {
-        const t = tileAt(cc, rr, b.l + 1);
-        if (t === BEDROCK || t === DIRT || dirtCubeAt(cc, rr, b.l + 1) || boulderOccupies(cc, rr, b.l + 1)) {
-          canFall = false;
-          break;
-        }
-      }
-      if (!canFall) continue;
-      b.l++;
-      moved = true;
+      const held = () => b.l >= BEDROCK_LAYER - 1 || b.cells.some(([c, r]) =>
+        solidAt(c, r, b.l + 1) || rockAt(c, r, b.l + 1) || itemAt(c, r, b.l + 1) || boulderOccupies(c, r, b.l + 1) || occupiedByCharacter(c, r, b.l + 1));
+      while (!held()) b.l++;
     }
+    for (const item of items) {
+      if (!isLoose(item)) continue;
+      while (!isSupported(item)) item.l++;
+      if (item.l === SKY || !solidAt(item.c, item.r, item.l)) revealItems(item.c, item.r, item.l);
+    }
+    layoutCubes();
+    settleHarry();
   }
-  for (const b of boulders) {
-    b.mesh.position.set(worldX(b.c) + BLOCK/2, getFloorY(b.c, b.r, b.l) + BLOCK * 0.7, worldZ(b.r) + BLOCK/2);
+  for (const rock of rocks) glide(rock.mesh, worldX(rock.c), getFloorY(rock.c, rock.r, rock.l) + rock.halfHeight, worldZ(rock.r));
+  for (const b of boulders) glide(b.mesh, worldX(b.c) + BLOCK / 2, worldY(b.l) - BLOCK / 2 + b.halfHeight, worldZ(b.r) + BLOCK / 2);
+  for (const item of items) {
+    if (!isLoose(item)) continue;
+    // An item in the wombat's own cell hovers overhead instead of covering it
+    const lift = item.c === wombat.c && item.r === wombat.r && item.l === wombat.l && viewMode !== 'first' ? 2.1 : 0;
+    glide(item.mesh, worldX(item.c), getFloorY(item.c, item.r, item.l) + item.halfHeight + lift, worldZ(item.r));
+    item.mesh.scale.setScalar(0.8);
+  }
+  for (const q of dirtCubes) if (q.target) glide(q.mesh, q.target[0], q.target[1], q.target[2]);
+}
+
+function glide(mesh, x, y, z) {
+  mesh.position.x += (x - mesh.position.x) * 0.25;
+  mesh.position.y += (y - mesh.position.y) * 0.25;
+  mesh.position.z += (z - mesh.position.z) * 0.25;
+}
+
+function layoutCubes() {
+  // Pile cubes into the corners of their cell so they never bury whoever stands there
+  const size = BLOCK * 0.25, off = BLOCK * 0.36;
+  const counts = new Map();
+  const crumbled = new Set();
+  for (const q of dirtCubes) {
+    while (!isSupported(q)) q.l++;
+    const key = q.c + ',' + q.r + ',' + q.l;
+    const n = counts.get(key) || 0;
+    if (n >= CUBES_PER_CELL) { crumbled.add(q); continue; }
+    counts.set(key, n + 1);
+    const corner = [[-1, -1], [1, 1], [1, -1], [-1, 1]][n % 4];
+    q.target = [
+      worldX(q.c) + corner[0] * off,
+      getFloorY(q.c, q.r, q.l) + size * (0.5 + Math.floor(n / 4)),
+      worldZ(q.r) + corner[1] * off
+    ];
+  }
+  if (crumbled.size) {
+    crumbled.forEach(q => scene.remove(q.mesh));
+    dirtCubes = dirtCubes.filter(q => !crumbled.has(q));
   }
 }
 
@@ -2987,7 +3274,8 @@ function findSurfaceHoles() {
 }
 
 function pushableAt(c, r, l) {
-  if (l !== SURFACE && l !== SKY) return null;
+  if (l > SURFACE) return null;
+  l = SURFACE; // things lying on the grass live in the surface layer
   const rock = rockAt(c, r, l);
   if (rock) return { kind: 'rock', obj: rock };
   const cube = dirtCubeAt(c, r, l);
@@ -3004,11 +3292,7 @@ function aiPushObject(pushable, dc, dr) {
 
   if (pushable.kind === 'rock' || pushable.kind === 'cube') {
     if (!canPushObjectTo(bc, br, bl)) return false;
-    const targetCube = dirtCubeAt(bc, br, bl);
     obj.c = bc; obj.r = br; obj.l = bl;
-    obj.under = targetCube || null;
-    obj.onCube = !!targetCube;
-    setObjectPosition(obj);
     if (pushable.kind === 'cube') fillHole(bc, br, bl);
     return true;
   }
@@ -3039,8 +3323,6 @@ function aiDig(c, r, l) {
   if (spawned.length === 0) return false;
 
   setTile(c, r, l, AIR);
-  removeBlockMesh(c, r, l);
-  checkHarryFall(c, r, l);
   revealItems(c, r, l);
   sfx('dig');
   spawnParticles(c, r, l, 0x7a5c3c, 6);
@@ -3048,18 +3330,9 @@ function aiDig(c, r, l) {
 }
 
 function aiPushHarry(fd) {
-  // AI-only version of pushing Harry one cell (no lifting logic)
-  const nc = harry.c + fd.c;
-  const nr = harry.r + fd.r;
-  const nl = harry.l;
-  if (!canHarryEnter(nc, nr, nl)) return false;
-  harry.c = nc; harry.r = nr;
-  settleHarry();
-  if (harry.l === SKY && !harry.fallen) {
-    harry.fallen = false;
-    showMessage('Harry is back on solid ground!');
-  }
-  return true;
+  // AI-only version of pushing Harry one cell
+  if (harry.fallen) return false;
+  return pushHarry(fd);
 }
 
 function updateAIWombat(dt) {
@@ -3067,7 +3340,7 @@ function updateAIWombat(dt) {
 
   // Smooth, slow movement so the AI looks like it is actually walking
   const tx = worldX(aiWombat.c);
-  const ty = getFloorY(aiWombat.c, aiWombat.r, aiWombat.l);
+  const ty = wombatY(aiWombat);
   const tz = worldZ(aiWombat.r);
   aiWombat.mesh.position.x += (tx - aiWombat.mesh.position.x) * 0.06;
   aiWombat.mesh.position.y += (ty - aiWombat.mesh.position.y) * 0.06;
@@ -3084,18 +3357,18 @@ function updateAIWombat(dt) {
   switch (aiWombat.state) {
     case 'idle': {
       // Rare dark quirks targeting Harry
-      if (Math.random() < 0.05 && harry.state === 'present' && !harry.fallen) {
+      if (levelIndex > 0 && !(harry.safeTimer > 0) && Math.random() < 0.02 && harry.state === 'present' && !harry.fallen) {
         aiWombat.mischiefSteps = 0;
         aiWombat.state = 'harryMischief';
         break;
       }
-      if (Math.random() < 0.04 && harry.state === 'present' && !harry.fallen) {
+      if (levelIndex > 0 && !(harry.safeTimer > 0) && Math.random() < 0.02 && harry.state === 'present' && !harry.fallen) {
         aiWombat.mischiefSteps = 0;
         aiWombat.state = 'digUnderHarry';
         break;
       }
       // Random quirk: often try to push rocks/dirt/poop into player-dug holes
-      if (Math.random() < 0.5) {
+      if (Math.random() < 0.2) {
         const holes = findSurfaceHoles();
         if (holes.length > 0) {
           aiWombat.targetHole = holes.reduce((best, h) => aiDistance(h, aiWombat) < aiDistance(best, aiWombat) ? h : best, holes[0]);
@@ -3295,6 +3568,7 @@ function updateAIWombat(dt) {
       if (aiDig(aiWombat.c, aiWombat.r, SURFACE)) {
         showMessage('The AI wombat dug a hole under Harry!');
       }
+      aiWombat.l = SKY; // hop back out
       aiWombat.state = 'idle';
       break;
     }
@@ -3348,47 +3622,64 @@ function updateAIWombat(dt) {
   aiWombat.mesh.rotation.y += angleDiff * 0.25;
 }
 
+function setText(id, text) {
+  const el = document.getElementById(id);
+  if (el && el.textContent !== text) el.textContent = text;
+}
+function toggleHelp() {
+  document.getElementById('helpPanel').classList.toggle('hidden');
+}
+
+function getHintText() {
+  // One line telling the player what matters right now
+  const name = i => ITEM_CATALOG[i.type].name;
+  if (harry.fallen) return '🆘 Harry is stuck in a hole — bump into him: ' + directionsTo(harry);
+  if (carriedCube) return 'Space: drop the dirt cube (drop it in a grass hole to fill it)';
+  const here = itemAt(wombat.c, wombat.r, wombat.l);
+  if (!carriedItem && here && here.found && !here.refused) return 'Space: pick up ' + name(here);
+  const inTree = !carriedItem && treeItemInReach();
+  if (inTree) return 'Space: shake ' + name(inTree) + ' out of the tree';
+  const load = carriedItem || pouchItem;
+  if (load && !boplist.some(b => b.type === load.type && !b.done)) return name(load) + ' is a spare — ' + (carriedItem ? 'Space to drop it' : 'P to take it out');
+  if (load && !(scentItem && !carriedItem)) {
+    if (wombat.l > SKY) return 'Hold I to climb up, then take ' + name(load) + ' to Harry' + (carriedItem && !pouchItem ? ' (P: pouch it and carry another)' : '');
+    if (harry.state === 'absent') return 'Harry is away — keep hold of ' + name(load) + ', or press R to call him';
+    return 'Take ' + name(load) + ' to Harry: ' + directionsTo(harry);
+  }
+  if (scentItem) return ITEM_CATALOG[scentItem.type].icon + ' ' + name(scentItem) + ': ' + directionsTo(scentItem);
+  return 'Press Q to sniff out the nearest item on the Boplist';
+}
+
+let boplistKey = '';
 function updateUI() {
-  const listEl = document.getElementById('boplist');
-  listEl.innerHTML = '';
-  boplist.forEach(b => {
-    const info = ITEM_CATALOG[b.type];
-    const el = document.createElement('div');
-    el.className = 'bop-item' + (b.done ? ' done' : '');
-    el.textContent = info.icon + ' ' + info.name;
-    listEl.appendChild(el);
-  });
-
-  const fmt = (cd, max) => {
-    const ready = cd <= 0;
-    const el = document.getElementById(max);
-    el.textContent = ready ? 'READY' : (Math.ceil(cd/60) + 's');
-    el.className = ready ? 'ready' : 'cool';
-  };
-  fmt(wombat.poopCooldown, 'poopReady');
-  fmt(wombat.sniffCooldown, 'sniffReady');
-  fmt(wombat.callCooldown, 'callReady');
-
-  const pouchEl = document.getElementById('pouchPanel');
-  if (pouchEl) {
-    if (pouchItem) {
-      const info = ITEM_CATALOG[pouchItem.type];
-      pouchEl.textContent = info.icon + ' ' + info.name;
-    } else {
-      pouchEl.textContent = '— empty —';
-    }
+  const key = levelIndex + boplist.map(b => b.type + b.done).join();
+  if (key !== boplistKey) {
+    boplistKey = key;
+    const listEl = document.getElementById('boplist');
+    listEl.innerHTML = '';
+    boplist.forEach(b => {
+      const info = ITEM_CATALOG[b.type];
+      const el = document.createElement('div');
+      el.className = 'bop-item' + (b.done ? ' done' : '');
+      el.textContent = info.icon + ' ' + info.name;
+      listEl.appendChild(el);
+    });
   }
 
-  document.getElementById('levelNum').textContent = (levelIndex + 1) + ' — ' + LEVELS[levelIndex].name;
-  let depthText;
-  if (wombat.l === SKY) depthText = 'above grass';
-  else if (wombat.l === SURFACE) depthText = 'surface';
-  else depthText = (wombat.l - SURFACE) + ' down';
-  document.getElementById('depthNum').textContent = depthText;
-  document.getElementById('score').textContent = score;
+  for (const [cd, id] of [[wombat.poopCooldown, 'poopReady'], [wombat.sniffCooldown, 'sniffReady'], [wombat.callCooldown, 'callReady']]) {
+    setText(id, cd <= 0 ? 'READY' : Math.ceil(cd / 60) + 's');
+    document.getElementById(id).className = cd <= 0 ? 'ready' : 'cool';
+  }
 
-  const aiStatusEl = document.getElementById('aiStatus');
-  if (aiStatusEl) aiStatusEl.textContent = getAIStatusText();
+  const label = i => i ? ITEM_CATALOG[i.type].icon + ' ' + ITEM_CATALOG[i.type].name : '—';
+  setText('carryPanel', carriedCube ? '🟫 Dirt cube' : label(carriedItem));
+  setText('pouchPanel', label(pouchItem));
+  setText('levelNum', (levelIndex + 1) + ' — ' + LEVELS[levelIndex].name);
+  setText('depthNum', wombat.l === SKY ? 'on the grass' : wombat.l + ' of ' + (BEDROCK_LAYER - 1) + ' down');
+  setText('score', String(score));
+  setText('harryStatus', getHarryStatusText());
+  setText('aiStatus', getAIStatusText());
+  setText('hint', getHintText());
 }
 
 function getAIStatusText() {
@@ -3410,45 +3701,53 @@ function getAIStatusText() {
 }
 
 // Render loop
+const STEP = 1 / 60;
+let stepDebt = 0;
+let renderedFrames = 0;
 function animate() {
   requestAnimationFrame(animate);
-  const dt = update();
+  const elapsed = clock.getDelta();
+  const dt = Math.min(elapsed, 0.1);
+  if (state === 'playing') tuneSharpness(elapsed * 1000);
+  stepDebt += dt;
+  while (stepDebt >= STEP) { stepDebt -= STEP; update(STEP); }
+  if (grid.length) {
+    updateView();
+    updateCamera();
+    if (state === 'playing') updateUI();
+  }
 
   // Update Harry GLB animations
   if (harryAnimMixers.length && dt) {
     harryAnimMixers.forEach(m => m.update(dt));
   }
 
-  // Update sniff line
-  if (wombat.sniffActive > 0 && wombat.mesh) {
-    const candidates = items.filter(i => !i.delivered && !i.stolen && !i.inPouch);
-    if (candidates.length) {
-      const nearest = candidates.reduce((best, i) => {
-        const da = Math.abs(i.c - wombat.c) + Math.abs(i.r - wombat.r) + Math.abs(i.l - wombat.l);
-        const db = Math.abs(best.c - wombat.c) + Math.abs(best.r - wombat.r) + Math.abs(best.l - wombat.l);
-        return da < db ? i : best;
-      }, candidates[0]);
-      const positions = sniffLine.geometry.attributes.position.array;
-      positions[0] = wombat.mesh.position.x;
-      positions[1] = wombat.mesh.position.y + 1;
-      positions[2] = wombat.mesh.position.z;
-      positions[3] = worldX(nearest.c);
-      positions[4] = getFloorY(nearest.c, nearest.r, nearest.l) + 0.5;
-      positions[5] = worldZ(nearest.r);
-      sniffLine.geometry.attributes.position.needsUpdate = true;
-      sniffLine.visible = true;
-      sniffLine.material.opacity = wombat.sniffActive / 120 * 0.7;
+  // Scent trail: a line and beacon that show through the dirt
+  const tracked = harry.fallen && harry.group ? harry.group.position : scentItem ? scentItem.mesh.position : null;
+  scentBeacon.visible = !!tracked;
+  sniffLine.visible = !!(scentItem && wombat.sniffActive > 0 && wombat.mesh && viewMode !== 'first');
+  if (tracked) {
+    scentBeacon.position.copy(tracked);
+    const pulse = 1.8 + Math.sin(performance.now() / 180) * 0.3;
+    scentBeacon.scale.set(pulse, pulse, 1);
+    if (sniffLine.visible) {
+      const p = sniffLine.geometry.attributes.position;
+      p.setXYZ(0, wombat.mesh.position.x, wombat.mesh.position.y + 1, wombat.mesh.position.z);
+      p.setXYZ(1, scentBeacon.position.x, scentBeacon.position.y, scentBeacon.position.z);
+      p.needsUpdate = true;
+      sniffLine.material.opacity = Math.min(1, wombat.sniffActive / 120) * 0.8;
     }
-  } else {
-    sniffLine.visible = false;
   }
 
+  if (++renderedFrames % 4 === 0) renderer.shadowMap.needsUpdate = true;
   renderer.render(scene, camera);
 }
 
 // Bootstrap
 initThree();
 loadWombat();
+harry.group = makeHarry(); // start the big downloads while the title screen is up
+loadTreeModel();
 animate();
 </script>
 </body>
