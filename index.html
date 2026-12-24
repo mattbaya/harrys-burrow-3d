@@ -210,9 +210,7 @@
   </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="lib/STLLoader.js"></script>
 <script src="https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
 <script>
 function showError(msg) {
   const box = document.getElementById('errorBox');
@@ -264,24 +262,21 @@ let dirtCubes = [];
 let poopWalls = [];
 let trees = [];
 let boulders = [];
-let particles = [];
+let clods = [];   // bits of dirt in the air: { position, velocity, color, size, life }
+let clodMesh = null;
+let prints = [];  // footprints, oldest first: { slot, on, cell, age }
+let printMesh = null;
 let carriedItem = null;
 let pouchItem = null;
 let carriedCube = null;
 let boplist = [];
-let harryGLBMesh = null;
-let harryAnimMixers = [];
-let treeModel = null;
-let treeModelLoading = false;
-let treeModelLoaded = false;
+let treeModel = null, treeRequest = null;
 let sniffLine = null;
 let scentBeacon = null;
 let scentItem = null; // item currently being tracked by smell
 let sceneReady = false;
 let cameraTarget = 'player';
-let wombatGeometry = null;
-let wombatBaseScale = 0;
-let wombatWorldHeight = 1.5;
+let wombatModel = null; // the loaded wombat, copied for each one in the game
 let shaftC = 0;
 let shaftR = 0;
 
@@ -306,11 +301,12 @@ let cameraAngle = 0.35;
 let turnTarget = null;     // angle the camera is easing round to, if any
 let cameraDistance = 29, cameraPitch = 0.62; // overhead
 let chaseDistance = 7.5, chasePitch = 0.42;  // third person
-let eyePitch = -0.12, eyeBack = 0;           // first person
+let eyePitch = -0.12, eyeTilt = 0, eyeBack = 0; // first person; eyeTilt follows the nose up and down
 let cameraBlend = null;    // the pose being left behind during a change of view
 let zoomHoldUntil = 0;
 const EYE_HEIGHT = 1.35;
 let viewTilt = 0;       // 0 above ground, 1 underground (camera looks down more steeply)
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)'); // turn the view in one cut, and don't rock it
 const SKY_COLOR = new THREE.Color(0x9cc4dd);
 const CAVE_COLOR = new THREE.Color(0x1a1510);
 
@@ -398,10 +394,17 @@ function rockAt(c, r, l) {
 function itemAt(c, r, l) {
   // Items stuck in trees are not picked up by walking over their tree cell;
   // they must be grabbed while standing next to the branch.
-  return items.find(i => !i.delivered && !i.stolen && !i.inTree && Math.round(i.c) === c && Math.round(i.r) === r && Math.round(i.l) === l);
+  return items.find(i => isLoose(i) && Math.round(i.c) === c && Math.round(i.r) === r && Math.round(i.l) === l);
 }
 function harryAt(c, r, l) {
   return Math.round(harry.c) === c && Math.round(harry.r) === r && harry.l === l;
+}
+function poopIn(c, r, l) { return poopWalls.filter(w => w.c === c && w.r === r && w.l === l); }
+function itemInReach() {
+  // Where the wombat is, or in the next cell if there is poop in it: it can't walk in there, but it can reach over
+  const { c, r, l, facing } = wombat, d = FACING_DIRS[facing];
+  const reach = [[c, r, l], ...[[c + d.c, r + d.r, l], [c, r, l + 1], [c, r, l - 1]].filter(p => poopIn(...p).length)];
+  return reach.map(p => itemAt(...p)).find(i => i && i.found);
 }
 function dirtCubeAt(c, r, l) {
   return dirtCubes.find(cube => Math.round(cube.c) === c && Math.round(cube.r) === r && cube.l === l);
@@ -412,15 +415,22 @@ function cubesIn(c, r, l) {
   for (const q of dirtCubes) if (q.c === c && q.r === r && q.l === l) n++;
   return n;
 }
+function rockUnder(c, r, l) { return !solidAt(c, r, l) && !solidAt(c, r, l + 1) && rockAt(c, r, l + 1); }
 function getFloorY(c, r, l) {
   // Height something in cell (c,r,l) stands at: on top of the cell if it is still
   // solid (grass), otherwise on the cell's own floor. Wombats grip tunnel walls, so
   // an open shaft below does not drop them out of their layer.
-  return worldY(l) + (solidAt(c, r, l) || l === SURFACE && tileAt(c, r, l) === BEDROCK ? BLOCK / 2 : -BLOCK / 2);
+  if (solidAt(c, r, l) || l === SURFACE && tileAt(c, r, l) === BEDROCK) return worldY(l) + BLOCK / 2;
+  const rock = rockUnder(c, r, l);
+  return rock ? getFloorY(c, r, l + 1) + 2 * rock.halfHeight : worldY(l) - BLOCK / 2;
+}
+function hasFooting(c, r, l) {
+  // Is there anything to stand on under this cell?
+  return l >= BEDROCK_LAYER - 1 || solidAt(c, r, l + 1) || !!rockAt(c, r, l + 1) || boulderOccupies(c, r, l + 1);
 }
 function wombatY(w) {
   // Over a hole in the grass a wombat clings to the rim, half in and half out
-  return getFloorY(w.c, w.r, w.l) - (w.l === SKY && !solidAt(w.c, w.r, SURFACE) ? 0.9 : 0);
+  return getFloorY(w.c, w.r, w.l) - (w.l === SKY && !hasFooting(w.c, w.r, SKY) ? 0.9 : 0);
 }
 function treeAt(c, r, l) {
   // Only the trunk is solid; the canopy (t.radius) is overhead
@@ -477,12 +487,6 @@ function canPushObjectTo(c, r, l) {
   return true;
 }
 
-function setObjectPosition(obj) {
-  // Rocks, cubes and items glide to their cell in updatePhysics(); only walls are placed directly
-  if (poopWalls.includes(obj)) {
-    obj.mesh.position.set(worldX(obj.c), getFloorY(obj.c, obj.r, obj.l) + obj.halfHeight, worldZ(obj.r));
-  }
-}
 
 function webglSupported() {
   try {
@@ -531,6 +535,9 @@ function initThree() {
     scene.add(sniffLine);
     scentBeacon = createScentBeacon();
     scene.add(scentBeacon);
+    clodMesh = createClodMesh();
+    printMesh = createPrintMesh();
+    scene.add(clodMesh, printMesh);
 
     // Lights
     hemi = new THREE.HemisphereLight(0xfff4d6, 0x5a4a3a, 0.6);
@@ -581,16 +588,16 @@ function initThree() {
     window.addEventListener('mouseup', () => mouseDown = false);
     window.addEventListener('mousemove', e => {
       if (!mouseDown) return;
-      const dx = e.clientX - mouseX;
-      const dy = e.clientY - mouseY;
-      turnTarget = null;
-      cameraAngle -= dx * (viewMode === 'overhead' ? 0.008 : 0.005);
+      const turn = (e.clientX - mouseX) * (viewMode === 'overhead' ? 0.008 : 0.005), was = facingFromAngle(viewAngle());
+      const dy = isShowtime() ? 0 : e.clientY - mouseY; // while Harry dances you can only go round him
+      cameraAngle -= turn;
+      if (turnTarget !== null) turnTarget -= turn; // a turn that is still going on ends up that much further
       if (viewMode === 'overhead') cameraPitch = clamp(cameraPitch + dy * 0.005, 0.2, 1.45);
       else if (viewMode === 'third') chasePitch = clamp(chasePitch + dy * 0.005, 0.1, 1.3);
       else eyePitch = clamp(eyePitch - dy * 0.005, -1.4, 1.4);
       mouseX = e.clientX;
       mouseY = e.clientY;
-      steerHeldKeys();
+      steerHeldKeys(was);
     });
     renderer.domElement.addEventListener('wheel', e => {
       e.preventDefault();
@@ -637,19 +644,30 @@ function facingFromAngle(a) {
 }
 function turnView(quarters) {
   // Left/right arrows in the close views: turn on the spot
+  const was = facingFromAngle(viewAngle());
   turnTo(nearestQuarter(viewAngle()) + quarters * Math.PI / 2);
   wombat.facing = facingFromAngle(viewAngle());
-  steerHeldKeys();
+  steerHeldKeys(was);
 }
-function steerHeldKeys() {
-  // When the player turns the camera, a held key follows the new direction
-  for (const h of heldMoves) h.move = getCameraRelativeMove(h.k);
+function steerHeldKeys(was) {
+  // When the player turns the camera, a held key turns along with it. When the game turns it, to look
+  // where the wombat is going, the key keeps its direction. (was: the way the view faced before)
+  const quarters = facingFromAngle(viewAngle()) - was + 4;
+  for (const h of heldMoves) if (h.move) {
+    const d = FACING_DIRS[(FACING_DIRS.findIndex(d => d.c === h.move.dc && d.r === h.move.dr) + quarters) % 4];
+    h.move = { dc: d.c, dr: d.r };
+  }
 }
 
+function flyCamera() {
+  // Call this when the view or its subject changes: the camera flies over instead of jumping
+  if (calmMotion.matches) { cameraBlend = null; return; }
+  cameraBlend = { offset: camera.position.clone().sub(cameraSubject()), quat: camera.quaternion.clone(), t: 0 };
+}
 function setView(mode) {
   if (mode === viewMode || !camera) return;
   if (mode !== 'overhead' && cameraTarget === 'ai') setCameraTarget('player');
-  cameraBlend = { offset: camera.position.clone().sub(cameraSubject()), quat: camera.quaternion.clone(), t: 0 };
+  flyCamera();
   if (mode === 'overhead') turnTo(nearestQuarter(viewAngle()) + 0.35);
   else if (viewMode === 'overhead') turnTo(FACING_VIEW[wombat.facing || 0]); // drop in behind the wombat
   viewMode = mode;
@@ -668,7 +686,7 @@ function zoomView(delta) {
   // One continuous zoom: overhead -> third person -> first person and back out again.
   // It pauses at each change of view so that a single flick can't skip past one.
   const now = performance.now();
-  if (now < zoomHoldUntil) return;
+  if (now < zoomHoldUntil || isShowtime()) return;
   const before = viewMode;
   const factor = Math.exp(clamp(delta, -200, 200) * 0.0016);
   if (viewMode === 'overhead') {
@@ -690,7 +708,12 @@ function zoomView(delta) {
   if (viewMode !== before) zoomHoldUntil = now + 450;
 }
 
+// Harry's dance is always shown from in front of him
+function isShowtime() { return state === 'levelcomplete' || state === 'win'; }
+function shownView() { return isShowtime() ? 'third' : viewMode; }
+
 function cameraSubject() {
+  if (isShowtime()) return harry.group.position;
   if (cameraTarget === 'ai' && aiWombat.mesh) return aiWombat.mesh.position;
   if (wombat.mesh) return wombat.mesh.position;
   return new THREE.Vector3(0, 0, 0);
@@ -698,26 +721,28 @@ function cameraSubject() {
 
 function updateCamera() {
   if (turnTarget !== null) {
-    cameraAngle += (turnTarget - cameraAngle) * 0.2;
+    cameraAngle += (turnTarget - cameraAngle) * (calmMotion.matches ? 1 : 0.2);
     if (Math.abs(turnTarget - cameraAngle) < 0.002) { cameraAngle = turnTarget; turnTarget = null; }
   }
-  const at = cameraSubject();
+  const at = cameraSubject(), view = shownView();
   const fx = -Math.sin(cameraAngle), fz = -Math.cos(cameraAngle);
-  if (viewMode === 'first') {
+  if (view === 'first') {
     // In a tunnel, look from the back of the cell so its walls, floor and roof are in view
     eyeBack += ((wombat.l > SKY ? 0.95 : -0.2) - eyeBack) * 0.1;
     const ex = at.x - fx * eyeBack, ey = at.y + EYE_HEIGHT, ez = at.z - fz * eyeBack;
-    const flat = Math.cos(eyePitch);
+    // You see where the nose points, so look down when diving and up when climbing
+    eyeTilt += ((calmMotion.matches ? 0 : -0.7 * (wombat.pitch || 0)) - eyeTilt) * 0.2;
+    const look = clamp(eyePitch + eyeTilt, -1.4, 1.4), flat = Math.cos(look);
     camera.position.set(ex, ey, ez);
-    camera.lookAt(ex + fx * flat, ey + Math.sin(eyePitch), ez + fz * flat);
+    camera.lookAt(ex + fx * flat, ey + Math.sin(look), ez + fz * flat);
   } else {
-    const third = viewMode === 'third';
-    const dist = third ? chaseDistance : cameraDistance;
+    const third = view === 'third', show = isShowtime();
+    const dist = show ? 6.5 : third ? chaseDistance : cameraDistance;
     // Look down more steeply underground, to see into the tunnels
-    const pitch = Math.min((third ? chasePitch : cameraPitch) + viewTilt * 0.2, 1.45);
-    const ahead = third ? 1.5 : 0;
-    camera.position.set(at.x - fx * dist * Math.cos(pitch), at.y + 1 + dist * Math.sin(pitch), at.z - fz * dist * Math.cos(pitch));
-    camera.lookAt(at.x + fx * ahead, at.y + 1, at.z + fz * ahead);
+    const pitch = Math.min((show ? 0.3 : third ? chasePitch : cameraPitch) + viewTilt * 0.2, 1.45);
+    const ahead = third && !show ? 1.5 : 0, height = show ? 1.7 : 1;
+    camera.position.set(at.x - fx * dist * Math.cos(pitch), at.y + height + dist * Math.sin(pitch), at.z - fz * dist * Math.cos(pitch));
+    camera.lookAt(at.x + fx * ahead, at.y + height, at.z + fz * ahead);
   }
   if (cameraBlend) {
     // Fly from the old view to the new one
@@ -728,13 +753,13 @@ function updateCamera() {
     camera.quaternion.copy(cameraBlend.quat).slerp(quat, e);
     if (cameraBlend.t === 1) cameraBlend = null;
   }
-  const fov = viewMode === 'first' ? 75 : viewMode === 'third' ? 62 : 55;
+  const fov = view === 'first' ? 75 : view === 'third' ? 62 : 55;
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov += (fov - camera.fov) * 0.15;
     camera.updateProjectionMatrix();
   }
   // Your own body would fill the screen in first person
-  if (wombat.mesh) wombat.mesh.visible = !(viewMode === 'first' && (!cameraBlend || cameraBlend.t > 0.6));
+  if (wombat.mesh) wombat.mesh.visible = !(view === 'first' && (!cameraBlend || cameraBlend.t > 0.6));
 }
 
 // Draw at the screen's own sharpness, and step down if the computer can't keep up
@@ -869,6 +894,7 @@ function rebuildBlocks() {
 }
 
 function focusLayer() {
+  if (isShowtime()) return SKY;
   return (cameraTarget === 'ai' && aiWombat.mesh) ? aiWombat.l : (wombat.l || SKY);
 }
 
@@ -880,8 +906,8 @@ function updateView() {
   dirtyLayers.clear();
 
   const fl = focusLayer();
-  const below = fl > SKY;
-  const first = viewMode === 'first';
+  const below = fl > SKY, view = shownView();
+  const first = view === 'first';
   const under = below && !first;
   viewTilt += ((under ? 1 : 0) - viewTilt) * 0.08;
 
@@ -905,6 +931,8 @@ function updateView() {
   for (const item of items) {
     if (item.inTree || isLoose(item)) item.mesh.visible = item.found && (!under || item.l >= fl || item === scentItem);
   }
+  drawPrints(under ? fl : SKY);
+  drawClods();
   if (aiWombat.mesh) {
     const above = under && aiWombat.l < fl;
     aiWombat.mesh.traverse(o => { if (o.isMesh && o.renderOrder === 20) o.material.opacity = above ? 0.35 : 1; });
@@ -918,10 +946,10 @@ function updateView() {
   const gloom = SKY_COLOR.clone().lerp(CAVE_COLOR, depth);
   scene.fog.color.lerp(gloom, 0.08);
   scene.background.lerp(first ? SKY_COLOR : gloom, 0.08); // up a shaft you see real sky
-  scene.fog.near = ease(scene.fog.near, below && first ? 5 : below && viewMode === 'third' ? 16 : 60);
-  scene.fog.far = ease(scene.fog.far, below && first ? 32 : below && viewMode === 'third' ? 70 : 150);
+  scene.fog.near = ease(scene.fog.near, below && first ? 5 : below && view === 'third' ? 16 : 60);
+  scene.fog.far = ease(scene.fog.far, below && first ? 32 : below && view === 'third' ? 70 : 150);
   hemi.intensity = ease(hemi.intensity, below && first ? 0.4 : 0.6);
-  lamp.intensity = ease(lamp.intensity, !below ? 0 : first ? 1 : viewMode === 'third' ? 0.5 : 0);
+  lamp.intensity = ease(lamp.intensity, !below ? 0 : first ? 1 : view === 'third' ? 0.5 : 0);
   sun.intensity = ease(sun.intensity, below && first ? 0.25 : 0.8);
   if (wombat.mesh) lamp.position.copy(wombat.mesh.position).y += first ? 1.6 : 3.4;
   const mo = meadow.material;
@@ -949,12 +977,12 @@ function fadeFigure(group, above) {
 }
 
 function updateTreeFade(fl) {
-  const target = (cameraTarget === 'ai' && aiWombat.mesh) ? aiWombat.mesh : wombat.mesh;
+  const first = shownView() === 'first';
   for (const t of trees) {
-    let goal = viewMode === 'first' ? 1 : fl > SURFACE ? 0 : fl === SURFACE ? TREE_FADE : 1;
-    if (goal === 1 && target && viewMode !== 'first') {
+    let goal = first ? 1 : fl > SURFACE ? 0 : fl === SURFACE ? TREE_FADE : 1;
+    if (goal === 1 && !first) {
       // Fade a tree that stands between the camera and the wombat
-      const a = target.position, b = camera.position;
+      const a = cameraSubject(), b = camera.position;
       const dx = b.x - a.x, dz = b.z - a.z;
       const k = clamp(((worldX(t.c) - a.x) * dx + (worldZ(t.r) - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
       const gap = Math.hypot(a.x + dx * k - worldX(t.c), a.z + dz * k - worldZ(t.r));
@@ -1002,63 +1030,76 @@ function createScentBeacon() {
 }
 
 // Wombat
-function createFallbackWombat() {
-  const group = new THREE.Group();
-  const fur = new THREE.MeshStandardMaterial({ color: 0x8b7355, roughness: 0.9 });
-  const darkFur = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 0.9 });
-  const nose = new THREE.MeshStandardMaterial({ color: 0x221100, roughness: 0.6 });
+const WOMBAT_COLOR = 0xa5825a, AI_WOMBAT_COLOR = 0x1a3c6e;
+const WOMBAT_HEIGHT = 1.17, WOMBAT_MIDDLE = 0.55; // it tips up and down around its middle
+const WOMBAT_JOINTS = ['body', 'head', 'legFL', 'legFR', 'legBL', 'legBR'];
 
-  // Body
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 2.0), fur);
-  body.position.y = 0.6;
-  body.castShadow = true;
-  group.add(body);
+function copyWombatModel(color) {
+  // A little self-glow keeps the wombat readable in the dark
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9, emissive: color, emissiveIntensity: 0.12, transparent: true, skinning: true });
+  const mesh = new THREE.SkinnedMesh(wombatModel.geometry, mat);
+  const bones = wombatModel.skeleton.bones.map(b => b.clone());
+  mesh.add(...bones);
+  mesh.bind(new THREE.Skeleton(bones, wombatModel.skeleton.boneInverses), new THREE.Matrix4());
+  return mesh;
+}
 
-  // Head
-  const head = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.85, 1.0), fur);
-  head.position.set(0, 1.05, 1.1);
-  head.castShadow = true;
-  group.add(head);
-
-  // Ears
-  for (const ex of [-0.35, 0.35]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.35, 12), darkFur);
-    ear.position.set(ex, 1.55, 1.05);
-    ear.castShadow = true;
-    group.add(ear);
+function addJoint(parent, name, x, y, z) {
+  const joint = new THREE.Group();
+  joint.name = name;
+  joint.position.set(x, y, z);
+  parent.add(joint);
+  return joint;
+}
+function addShape(parent, geometry, material, x, y, z) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+function createStandInWombat(color) {
+  // Simple shapes, used until the model arrives (or if it can't be loaded). It has the
+  // same joints as the model, so it moves the same way.
+  const model = new THREE.Group();
+  const fur = new THREE.MeshStandardMaterial({ color, roughness: 0.9, transparent: true });
+  const darkFur = fur.clone();
+  darkFur.color.multiplyScalar(0.6);
+  const body = addJoint(model, 'body', 0, 0.55, 0), head = addJoint(model, 'head', 0, 0.65, 0.4);
+  addShape(body, new THREE.BoxGeometry(0.95, 0.7, 1.45), fur, 0, 0, -0.2);
+  addShape(body, new THREE.ConeGeometry(0.13, 0.3, 12), fur, 0, 0, -1).rotation.x = -Math.PI / 2.5;
+  addShape(head, new THREE.BoxGeometry(0.7, 0.6, 0.55), fur, 0, 0.1, 0.3);
+  addShape(head, new THREE.BoxGeometry(0.36, 0.25, 0.2), darkFur, 0, 0, 0.62);
+  addShape(head, new THREE.SphereGeometry(0.08, 12, 12), darkFur, 0, 0.08, 0.72);
+  for (const x of [-0.24, 0.24]) addShape(head, new THREE.ConeGeometry(0.12, 0.24, 12), darkFur, x, 0.48, 0.25);
+  for (const [name, x, z] of [['legFL', 0.3, 0.3], ['legFR', -0.3, 0.3], ['legBL', 0.3, -0.65], ['legBR', -0.3, -0.65]]) {
+    addShape(addJoint(model, name, x, 0.38, z), new THREE.CylinderGeometry(0.13, 0.11, 0.38, 10), darkFur, 0, -0.19, 0);
   }
+  return model;
+}
 
-  // Snout
-  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.35, 0.4), darkFur);
-  snout.position.set(0, 0.95, 1.65);
-  group.add(snout);
-
-  // Nose tip
-  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), nose);
-  noseTip.position.set(0, 1.05, 1.9);
-  group.add(noseTip);
-
-  // Legs
-  for (const lx of [-0.45, 0.45]) {
-    for (const lz of [-0.6, 0.6]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.5, 10), darkFur);
-      leg.position.set(lx, 0.25, lz);
-      leg.castShadow = true;
-      group.add(leg);
-    }
+function createWombatMesh(color, size) {
+  // group stands on the floor and turns left and right; pivot tips the nose up or down
+  const group = new THREE.Group(), pivot = new THREE.Group();
+  const model = wombatModel ? copyWombatModel(color) : createStandInWombat(color);
+  model.scale.setScalar(size);
+  model.position.y = -WOMBAT_MIDDLE * size;
+  model.traverse(o => { if (o.isMesh) { o.renderOrder = 20; o.castShadow = false; } }); // drawn after the see-through dirt layers, so they never tint it
+  pivot.position.y = WOMBAT_MIDDLE * size;
+  pivot.add(model);
+  group.add(pivot);
+  // Cheap blob shadow
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(0.85 * size, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.04;
+  blob.renderOrder = 19;
+  group.add(blob);
+  const joints = {};
+  for (const name of WOMBAT_JOINTS) {
+    joints[name] = model.getObjectByName(name);
+    joints[name].userData.rest = joints[name].position.y;
   }
-
-  // Tail
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.5, 12), fur);
-  tail.position.set(0, 0.6, -1.15);
-  tail.rotation.x = -Math.PI / 2.5;
-  group.add(tail);
-
-  group.traverse(o => {
-    if (o.isMesh) { o.renderOrder = 20; o.material.transparent = true; } // as in createWombatMesh
-  });
-  const box = new THREE.Box3().setFromObject(group);
-  group.userData.height = box.max.y - box.min.y;
+  Object.assign(group.userData, { pivot, joints, blob, size, height: WOMBAT_HEIGHT * size });
   return group;
 }
 
@@ -1086,202 +1127,96 @@ function setAIWombatMesh(mesh) {
   scene.add(aiWombat.mesh);
 }
 
-function createWombatMesh(color, sizeFactor) {
-  const group = new THREE.Group();
-  if (wombatGeometry && wombatBaseScale) {
-    // A little self-glow keeps the wombat readable in the dark
-    const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9, emissive: color, emissiveIntensity: 0.12, transparent: true });
-    const mesh = new THREE.Mesh(wombatGeometry, mat);
-    const s = wombatBaseScale * sizeFactor;
-    mesh.scale.set(s, s, s);
-    mesh.renderOrder = 20; // drawn after the see-through dirt layers, so they never tint it
-    group.add(mesh);
-    // Cheap blob shadow
-    const blob = new THREE.Mesh(new THREE.CircleGeometry(0.85 * sizeFactor, 32), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
-    blob.rotation.x = -Math.PI / 2;
-    blob.position.y = 0.04;
-    blob.renderOrder = 19;
-    group.add(blob);
-    group.userData.blob = blob;
-    group.userData.height = (wombatWorldHeight || 1.5) * sizeFactor;
-  } else {
-    const fallback = createFallbackWombat();
-    fallback.traverse(o => {
-      if (o.isMesh && o.material) {
-        o.material = o.material.clone();
-        o.material.color.setHex(color);
-      }
-    });
-    fallback.scale.set(sizeFactor, sizeFactor, sizeFactor);
-    group.add(fallback);
-    group.userData.height = (fallback.userData.height || 1.5) * sizeFactor;
-  }
-  return group;
+function loadModel(name, joints, onLoad, onFail) {
+  // Fetches models/<name>.glb and hands over its contents. If that can't be done, the
+  // game says why and carries on with simple shapes.
+  const fail = why => {
+    showError('Using a simple ' + name + ': ' + why + '.');
+    if (onFail) onFail();
+  };
+  if (typeof THREE.GLTFLoader !== 'function') return fail('the model loader did not arrive');
+  const loader = new THREE.GLTFLoader();
+  // Fetch pictures the plain way: the loader's own way makes Safari turn the see-through parts of the leaves black
+  loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'plain-pictures' }; });
+  loader.load('models/' + name + '.glb', gltf => {
+    if (joints.every(joint => gltf.scene.getObjectByName(joint))) onLoad(gltf.scene);
+    else fail('the model has no joints');
+  }, undefined, err => fail(err && err.message || 'the model did not load'));
 }
-
-function simplifyGeometry(geometry, cells) {
-  // Merge vertices that share a cell of a fine grid and drop triangles that collapse.
-  // The STL has 500k triangles for something about an inch tall on screen.
-  geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox;
-  const step = Math.max(max.x - min.x, max.y - min.y, max.z - min.z) / cells;
-  const src = geometry.attributes.position.array;
-  const n = cells + 2;
-  const ids = new Map(), sum = [], count = [], index = [];
-  const tri = [0, 0, 0];
-  for (let i = 0; i < src.length; i += 9) {
-    for (let k = 0; k < 3; k++) {
-      const x = src[i + k * 3], y = src[i + k * 3 + 1], z = src[i + k * 3 + 2];
-      const key = Math.floor((x - min.x) / step) + n * (Math.floor((y - min.y) / step) + n * Math.floor((z - min.z) / step));
-      let id = ids.get(key);
-      if (id === undefined) { id = count.length; ids.set(key, id); sum.push(0, 0, 0); count.push(0); }
-      sum[id * 3] += x; sum[id * 3 + 1] += y; sum[id * 3 + 2] += z; count[id]++;
-      tri[k] = id;
-    }
-    if (tri[0] !== tri[1] && tri[1] !== tri[2] && tri[0] !== tri[2]) index.push(tri[0], tri[1], tri[2]);
-  }
-  for (let i = 0; i < sum.length; i++) sum[i] /= count[Math.floor(i / 3)];
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(sum, 3));
-  out.setIndex(index);
-  out.computeVertexNormals();
-  return out;
-}
-
 function loadWombat() {
   const loadingEl = document.getElementById('loading');
   loadingEl.style.display = 'block';
   loadingEl.textContent = 'Loading 3D wombat...';
-
-  if (typeof THREE === 'undefined' || typeof THREE.STLLoader !== 'function') {
-    showError('STL loader not available; using fallback wombat.');
-    setWombatMesh(createFallbackWombat());
-    return;
-  }
-
-  const loader = new THREE.STLLoader();
-  loader.load('models/wombat/wombat.stl', function(geometry) {
-    if (!scene) return;
-    try {
-      geometry = simplifyGeometry(geometry, 110);
-      geometry.computeBoundingBox();
-      const center = new THREE.Vector3();
-      geometry.boundingBox.getCenter(center);
-      geometry.translate(-center.x, -center.y, -center.z); // center at origin
-      // The STL is Z-up; rotate to lie flat in our Y-up world.
-      // Keep the model facing +Z at rotation.y=0 so FACING_ANGLES point the nose forward.
-      geometry.rotateX(-Math.PI / 2);
-      geometry.computeBoundingBox();
-      const size = new THREE.Vector3();
-      geometry.boundingBox.getSize(size);
-      // Put the bottom of the model at y=0 so it stands on the floor
-      geometry.translate(0, size.y / 2, 0);
-      const maxDim = Math.max(size.x, size.y, size.z);
-      wombatBaseScale = 2.2 / maxDim;
-      wombatWorldHeight = size.y * wombatBaseScale;
-      wombatGeometry = geometry;
-
-      setWombatMesh(createWombatMesh(0xa5825a, 1));
-
-      // Upgrade the AI wombat to the real model too if it already exists
-      if (aiWombat.mesh) setAIWombatMesh(createWombatMesh(0x1a3c6e, 0.9));
-    } catch (err) {
-      showError('Wombat STL parsed but failed to build mesh: ' + err.message);
-      setWombatMesh(createFallbackWombat());
-    }
-  }, function(progress) {
-    if (progress.lengthComputable && progress.total > 0) {
-      const pct = Math.round(progress.loaded / progress.total * 100);
-      loadingEl.textContent = 'Loading wombat... ' + pct + '%';
-    }
-  }, function(err) {
-    showError('Failed to load wombat STL: ' + (err && err.message ? err.message : String(err)));
-    setWombatMesh(createFallbackWombat());
-  });
+  loadModel('wombat', WOMBAT_JOINTS, model => {
+    wombatModel = model.getObjectByProperty('isSkinnedMesh', true);
+    setWombatMesh(createWombatMesh(WOMBAT_COLOR, 1));
+    // Upgrade the AI wombat to the real model too if it already exists
+    if (aiWombat.mesh) setAIWombatMesh(createWombatMesh(AI_WOMBAT_COLOR, 0.9));
+  }, () => setWombatMesh(createWombatMesh(WOMBAT_COLOR, 1)));
 }
 
 // Harry
-function makeHarry() {
-  const group = new THREE.Group();
+const HARRY_JOINTS = ['body', 'head', ...['L', 'R'].flatMap(side => ['leg', 'shin', 'foot', 'arm', 'fore'].map(part => part + side))];
 
-  // Simple primitive fallback figure while the GLB loads
-  const fallback = new THREE.Group();
-  fallback.name = 'harryFallback';
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf5cda2, roughness: 0.6 });
-  const shirtMat = new THREE.MeshStandardMaterial({ color: 0x87ceeb, roughness: 0.7 });
-  const pantMat = new THREE.MeshStandardMaterial({ color: 0x3e4a5e, roughness: 0.8 });
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 1.8, 16), shirtMat);
-  torso.position.y = 1.7;
-  torso.castShadow = true;
-  fallback.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), skinMat);
-  head.position.y = 2.85;
-  head.castShadow = true;
-  fallback.add(head);
-  const legGeo = new THREE.CylinderGeometry(0.16, 0.15, 1.3, 12);
-  for (const lx of [-0.28, 0.28]) {
-    const leg = new THREE.Mesh(legGeo, pantMat);
-    leg.position.set(lx, 0.65, 0);
-    leg.castShadow = true;
-    fallback.add(leg);
+function createStandInHarry() {
+  // Simple shapes with the joints of the real model, used until it arrives
+  const model = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: 0xf5cda2, roughness: 0.6 });
+  const shirt = new THREE.MeshStandardMaterial({ color: 0x87ceeb, roughness: 0.7 });
+  const pants = new THREE.MeshStandardMaterial({ color: 0x3e4a5e, roughness: 0.8 });
+  const body = addJoint(model, 'body', 0, 1.05, 0);
+  addShape(body, new THREE.CylinderGeometry(0.55, 0.65, 1.8, 16), shirt, 0, 0.65, 0);
+  addShape(addJoint(body, 'head', 0, 1.4, 0), new THREE.SphereGeometry(0.45, 16, 16), skin, 0, 0.4, 0);
+  for (const [side, x] of [['L', 0.28], ['R', -0.28]]) {
+    const leg = addJoint(body, 'leg' + side, x, 0, 0), shin = addJoint(leg, 'shin' + side, 0, -0.5, 0), foot = addJoint(shin, 'foot' + side, 0, -0.38, 0);
+    addShape(leg, new THREE.CylinderGeometry(0.17, 0.16, 0.55, 12), pants, 0, -0.25, 0);
+    addShape(shin, new THREE.CylinderGeometry(0.16, 0.15, 0.4, 12), pants, 0, -0.2, 0);
+    addShape(foot, new THREE.BoxGeometry(0.26, 0.17, 0.5), pants, 0, -0.085, 0.1);
+    const arm = addJoint(body, 'arm' + side, x * 2.1, 1.3, 0), fore = addJoint(arm, 'fore' + side, 0, -0.5, 0);
+    addShape(arm, new THREE.CylinderGeometry(0.14, 0.13, 0.55, 12), shirt, 0, -0.25, 0);
+    addShape(fore, new THREE.CylinderGeometry(0.11, 0.1, 0.55, 12), skin, 0, -0.27, 0);
   }
-  group.add(fallback);
-
-  // Boplist scroll in left hand (kept as a separate prop)
-  const scroll = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.0, 0.07), new THREE.MeshStandardMaterial({ color: 0xfff8dc }));
-  scroll.position.set(-0.7, 1.4, 0.4);
-  scroll.rotation.x = -0.3;
-  scroll.rotation.y = 0.2;
-  scroll.castShadow = true;
-  group.add(scroll);
-
-  loadHarryGLB(group);
-  return group;
+  return model;
 }
 
-function loadHarryGLB(group) {
-  if (!group) return;
-  if (typeof THREE === 'undefined' || typeof THREE.GLTFLoader !== 'function') return;
-  const loader = new THREE.GLTFLoader();
-  const timeout = setTimeout(() => {
-    console.warn('Harry is slow to load; using the simple figure until he arrives.');
-  }, 20000);
-  loader.load('models/harry/old_man_cartoon.glb', function(gltf) {
-    clearTimeout(timeout);
-    if (!scene || !group) return;
-    const model = gltf.scene;
+function makeHarry() {
+  const group = new THREE.Group();
+  harry.scroll = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.0, 0.07), new THREE.MeshStandardMaterial({ color: 0xfff8dc })); // the Boplist
+  harry.scroll.rotation.set(-0.3, 0.2, 0);
+  harry.scroll.castShadow = true;
+  setHarryModel(group, createStandInHarry());
+  loadHarry(group);
+  return group;
+}
+function setHarryModel(group, model) {
+  if (harry.model) group.remove(harry.model);
+  group.add(harry.model = model);
+  harry.joints = {};
+  for (const name of HARRY_JOINTS) harry.joints[name] = model.getObjectByName(name);
+  harry.joints.body.userData.rest = harry.joints.body.position.y;
+  // What he holds moves with his arms: the Boplist in his right hand, a dirt cube on his left
+  harry.joints.foreR.add(harry.scroll);
+  harry.scroll.position.set(-0.08, -0.48, 0.33);
+  if (harry.carrying) holdCube(harry.carrying);
+}
+const HOLDING = -Math.PI / 3; // how far his forearm is bent up while he carries something
+function holdCube(cube) {
+  harry.joints.foreL.add(cube.mesh);
+  cube.mesh.position.set(-0.2, -0.4, 0.4); // resting on his hand
+  cube.mesh.visible = true; // loose cubes are hidden while your wombat is below them
+  cube.mesh.rotation.set(-HOLDING, 0, 0);
+}
+
+function loadHarry(group) {
+  loadModel('harry', HARRY_JOINTS, model => {
     matchSceneColors(model);
-    model.traverse(child => {
-      if (child.isMesh) {
-        child.castShadow = true;
-        child.receiveShadow = true;
+    model.traverse(o => {
+      if (o.isMesh) {
+        o.castShadow = o.receiveShadow = true;
+        o.frustumCulled = false; // his arms can reach outside the shape he was measured in
       }
     });
-    const box = new THREE.Box3().setFromObject(model);
-    const size = new THREE.Vector3();
-    box.getSize(size);
-    const targetHeight = 3.2;
-    const s = (size.y > 0.001) ? targetHeight / size.y : 0.01;
-    model.scale.set(s, s, s);
-    // Center the model horizontally and put its feet at y=0
-    const center = new THREE.Vector3();
-    box.getCenter(center);
-    model.position.set(-center.x * s, -box.min.y * s, -center.z * s);
-
-    const fallback = group.getObjectByName('harryFallback');
-    if (fallback) group.remove(fallback);
-    group.add(model);
-    harryGLBMesh = model;
-
-    // Play the first animation if present
-    if (gltf.animations && gltf.animations.length) {
-      const mixer = new THREE.AnimationMixer(model);
-      mixer.clipAction(gltf.animations[0]).play();
-      harryAnimMixers.push(mixer);
-    }
-  }, undefined, function(err) {
-    clearTimeout(timeout);
-    showError('Failed to load Harry GLB: ' + (err && err.message ? err.message : String(err)));
+    setHarryModel(group, model);
   });
 }
 
@@ -1522,165 +1457,33 @@ function matchSceneColors(root) {
   });
 }
 
-function findPieces(geometry) {
-  // Label each vertex with the connected piece (one leaf, one twig) it belongs to
-  const index = geometry.index.array;
-  const parent = new Int32Array(geometry.attributes.position.count).map((_, i) => i);
-  const find = x => {
-    while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
-    return x;
-  };
-  for (let i = 0; i < index.length; i += 3) {
-    const a = find(index[i]);
-    parent[find(index[i + 1])] = a;
-    parent[find(index[i + 2])] = a;
-  }
-  return parent.map((_, i) => find(i));
-}
-
-function thinLeaves(geometry, keepEvery, grow) {
-  // The model has ~30,000 leaves of 24 triangles. Keep some of them, larger, as flat cards.
-  const pos = geometry.attributes.position.array, uv = geometry.attributes.uv.array;
-  const piece = findPieces(geometry);
-  const leaves = new Map();
-  for (let i = 0; i < piece.length; i++) {
-    const sum = uv[i * 2] + uv[i * 2 + 1], diff = uv[i * 2] - uv[i * 2 + 1];
-    let f = leaves.get(piece[i]);
-    if (!f) leaves.set(piece[i], f = { lo: Infinity, hi: -Infinity, dl: Infinity, dh: -Infinity, a: 0, b: 0, c: 0, d: 0 });
-    // The four card corners are the extremes of u+v and u-v
-    if (sum < f.lo) { f.lo = sum; f.a = i; }
-    if (diff > f.dh) { f.dh = diff; f.b = i; }
-    if (sum > f.hi) { f.hi = sum; f.c = i; }
-    if (diff < f.dl) { f.dl = diff; f.d = i; }
-  }
-  geometry.computeBoundingBox();
-  const mid = geometry.boundingBox.getCenter(new THREE.Vector3());
-  const P = [], N = [], U = [], I = [];
-  const n = new THREE.Vector3();
-  let k = 0;
-  for (const f of leaves.values()) {
-    if (k++ % keepEvery) continue;
-    const q = [f.a, f.b, f.c, f.d];
-    const ctr = [0, 1, 2].map(j => q.reduce((t, v) => t + pos[v * 3 + j], 0) / 4);
-    // Light the canopy as one rounded shape instead of thousands of random glints
-    n.set(ctr[0] - mid.x, ctr[1] - mid.y + 0.8, ctr[2] - mid.z).normalize();
-    const base = P.length / 3;
-    for (const v of q) {
-      for (let j = 0; j < 3; j++) P.push(ctr[j] + (pos[v * 3 + j] - ctr[j]) * grow);
-      N.push(n.x, n.y, n.z);
-      U.push(uv[v * 2], uv[v * 2 + 1]);
-    }
-    I.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  out.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-  out.setIndex(I);
-  return out;
-}
-
-function keepLargestPieces(geometry, count) {
-  // Drop the smallest twigs; the leaves hide where they were
-  const pos = geometry.attributes.position.array, index = geometry.index.array;
-  const piece = findPieces(geometry);
-  const boxes = new Map();
-  for (let i = 0; i < piece.length; i++) {
-    let b = boxes.get(piece[i]);
-    if (!b) boxes.set(piece[i], b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
-    for (let j = 0; j < 3; j++) {
-      b[j] = Math.min(b[j], pos[i * 3 + j]);
-      b[j + 3] = Math.max(b[j + 3], pos[i * 3 + j]);
-    }
-  }
-  const size = b => Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
-  const keep = new Set([...boxes].sort((a, b) => size(b[1]) - size(a[1])).slice(0, count).map(e => e[0]));
-  const I = [];
-  for (let i = 0; i < index.length; i += 3) {
-    if (keep.has(piece[index[i]])) I.push(index[i], index[i + 1], index[i + 2]);
-  }
-  geometry.setIndex(I);
-  return geometry;
-}
-
-function cutOutLeafTexture(map) {
-  // The leaf texture is a JPEG on black with no alpha channel, so make one
-  const { width, height } = map.image;
-  const cv = document.createElement('canvas');
-  cv.width = width; cv.height = height;
-  const g = cv.getContext('2d');
-  g.drawImage(map.image, 0, 0);
-  const px = new Uint8Array(g.getImageData(0, 0, width, height).data.buffer);
-  for (let i = 0; i < px.length; i += 4) {
-    if (Math.max(px[i], px[i + 1], px[i + 2]) < 30) {
-      px[i] = 84; px[i + 1] = 108; px[i + 2] = 44; px[i + 3] = 0; // green, so edges don't blur to black
-    }
-  }
-  const tex = new THREE.DataTexture(px, width, height, THREE.RGBAFormat);
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 const LEAF_ALPHA_TEST = 0.2; // below TREE_FADE, so leaves survive when a tree goes see-through
 const TREE_FADE = 0.3;
-function lightenTree(root) {
-  // The source model is over a million triangles per tree; the yard has up to six
+function prepareTree(root) {
   matchSceneColors(root);
   root.traverse(o => {
-    if (!o.isMesh) return;
-    if (/leaves/.test(o.material.name)) {
-      o.geometry = thinLeaves(o.geometry, 3, 2.2);
-      o.material = new THREE.MeshLambertMaterial({ name: o.material.name, map: cutOutLeafTexture(o.material.map), alphaTest: LEAF_ALPHA_TEST, side: THREE.DoubleSide, color: new THREE.Color(1.35, 1.35, 1.35) });
-    } else if (/branches/.test(o.material.name)) {
-      o.geometry = keepLargestPieces(o.geometry, 900);
+    if (o.isMesh && o.material.name === 'leaves') {
+      o.material = new THREE.MeshLambertMaterial({ name: 'leaves', map: o.material.map, alphaTest: LEAF_ALPHA_TEST, side: THREE.DoubleSide, color: new THREE.Color(1.35, 1.35, 1.35) });
     }
   });
   return root;
 }
 
-function loadTreeModel() {
-  return new Promise((resolve) => {
-    if (treeModelLoaded) { resolve(treeModel); return; }
-    if (treeModelLoading) {
-      const check = setInterval(() => {
-        if (treeModelLoaded) { clearInterval(check); resolve(treeModel); }
-      }, 100);
-      return;
-    }
-    if (typeof THREE === 'undefined' || typeof THREE.GLTFLoader !== 'function') {
-      treeModelLoaded = true; treeModel = null; resolve(null); return;
-    }
-    treeModelLoading = true;
-    const loader = new THREE.GLTFLoader();
-    const timeout = setTimeout(() => {
-      if (!treeModelLoaded) {
-        treeModelLoaded = true; treeModel = null;
-        console.warn('The tree model is slow to load; using simple trees for this level.');
-        resolve(null);
-      }
-    }, 8000);
-    loader.load('models/tree/tree.gltf', function(gltf) {
-      clearTimeout(timeout);
-      if (!scene) { treeModelLoaded = true; treeModel = null; resolve(null); return; }
-      treeModel = lightenTree(gltf.scene);
-      treeModelLoaded = true;
-      resolve(treeModel);
-    }, undefined, function(err) {
-      clearTimeout(timeout);
-      showError('Failed to load tree GLTF: ' + (err && err.message ? err.message : String(err)));
-      treeModelLoaded = true; treeModel = null; resolve(null);
-    });
+function loadTree() {
+  // Settles when the real tree is there. A level waits at most 8 seconds for it, and
+  // gets simple trees if it still hasn't come.
+  if (!treeRequest) treeRequest = new Promise(done => {
+    loadModel('tree', [], model => { treeModel = prepareTree(model); done(); }, done);
+    setTimeout(done, 8000);
   });
+  return treeRequest;
 }
 
 async function createTree(height) {
-  const gltfScene = await loadTreeModel();
-  if (gltfScene && scene) {
+  await loadTree();
+  if (treeModel) {
     const group = new THREE.Group();
-    const clone = gltfScene.clone();
+    const clone = treeModel.clone();
     const box = new THREE.Box3().setFromObject(clone);
     const size = new THREE.Vector3();
     box.getSize(size);
@@ -1716,24 +1519,129 @@ function createBoulderMesh() {
   return mesh;
 }
 
-// Particle
-function spawnParticles(c, r, l, color, count=8) {
-  const geo = new THREE.BoxGeometry(0.15, 0.15, 0.15);
-  const mat = new THREE.MeshBasicMaterial({ color });
-  for (let i = 0; i < count; i++) {
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(worldX(c), worldY(l), worldZ(r));
-    mesh.userData = {
-      vx: (Math.random() - 0.5) * 6,
-      vy: (Math.random() - 0.5) * 6 + 3,
-      vz: (Math.random() - 0.5) * 6,
-      life: 0.6
-    };
-    scene.add(mesh);
-    particles.push(mesh);
+// Flying dirt. One mesh draws every clod, so a big spray costs no more than a small one.
+const MAX_CLODS = 500;
+const DIRT_COLORS = [0x8f6b45, 0x7a5c3c, 0x9d774e, 0x6e5133].map(c => new THREE.Color(c));
+const GRASS_COLOR = new THREE.Color(0x5a8a4a);
+function createClodMesh() {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), MAX_CLODS);
+  mesh.setColorAt(0, GRASS_COLOR);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+function throwClod(position, velocity, color, size, life) {
+  if (clods.length >= MAX_CLODS) clods.shift();
+  clods.push({ position, velocity, color, size, life });
+}
+function spawnParticles(c, r, l, color, count = 8) {
+  // A small burst from the middle of a cell
+  const burst = new THREE.Color(color), spread = () => (Math.random() - 0.5) * 6;
+  for (let i = 0; i < count; i++) throwClod(new THREE.Vector3(worldX(c), worldY(l), worldZ(r)), new THREE.Vector3(spread(), spread() + 3, spread()), burst, 0.15, 0.6);
+}
+function sprayDirt(w) {
+  // Clods fly out behind a wombat that is digging, whichever way it is going
+  const { pivot, size } = w.mesh.userData, turn = pivot.getWorldQuaternion(new THREE.Quaternion());
+  for (let i = 0; i < 4; i++) {
+    const from = pivot.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 0.8, -0.35, -0.8).multiplyScalar(size));
+    const speed = new THREE.Vector3((Math.random() - 0.5) * 5, 2 + Math.random() * 4, -4 - Math.random() * 5).applyQuaternion(turn);
+    const color = w.digging === SURFACE && i === 0 ? GRASS_COLOR : DIRT_COLORS[randInt(0, 3)];
+    throwClod(from, speed, color, 0.08 + Math.random() * 0.14, 0.5 + Math.random() * 0.4);
   }
 }
+function updateParticles(dt) {
+  for (const q of clods) {
+    q.life -= dt;
+    q.velocity.y -= 14 * dt;
+    q.position.addScaledVector(q.velocity, dt);
+    if (solidAt(gridCX(q.position.x), gridCZ(q.position.z), gridCY(q.position.y))) {
+      q.position.addScaledVector(q.velocity, -dt);
+      q.velocity.set(0, Math.min(q.velocity.y, 0), 0); // it slides down a wall, and stays put on the floor
+    }
+  }
+  clods = clods.filter(q => q.life > 0);
+}
+function drawClods() {
+  if (!clods.length && !clodMesh.count) return;
+  const m = new THREE.Matrix4();
+  clods.forEach((q, i) => {
+    const size = q.size * Math.min(1, q.life * 6); // shrinks away at the end
+    m.makeScale(size, size, size).setPosition(q.position);
+    clodMesh.setMatrixAt(i, m);
+    clodMesh.setColorAt(i, q.color);
+  });
+  clodMesh.count = clods.length;
+  clodMesh.instanceMatrix.needsUpdate = clodMesh.instanceColor.needsUpdate = true;
+}
 
+// Footprints. One mesh again: a square for each print, faded through its corner colours.
+const MAX_PRINTS = 300;
+const PRINT_TICKS = 5 * 60;
+function createPrintMesh() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  const blob = (x, y, rx, ry) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
+  g.fillStyle = '#fff';
+  blob(32, 45, 17, 14); // pad, with five toes and long digging claws in front of it
+  for (const [x, y] of [[11, 31], [20, 21], [32, 17], [44, 21], [53, 31]]) {
+    blob(x, y, 5.5, 7);
+    blob(x + (x - 32) * 0.12, y - 12, 1.8, 4.5);
+  }
+  const geometry = new THREE.BufferGeometry();
+  const uv = [], index = [];
+  for (let i = 0; i < MAX_PRINTS; i++) {
+    uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_PRINTS * 12), 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(MAX_PRINTS * 16), 4)); // black, with opacity
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  mesh.renderOrder = 18; // on the ground, under the wombat and its shadow
+  mesh.frustumCulled = false;
+  return mesh;
+}
+function leavePrint(w, foot) {
+  // On whatever its feet are against: the ground, or the wall of a shaft it is climbing.
+  // The toes point the way the wombat is going.
+  const { pivot, joints, size } = w.mesh.userData, rest = joints[foot].position;
+  pivot.updateWorldMatrix(true, false);
+  const at = pivot.localToWorld(new THREE.Vector3(rest.x, 0.03 - WOMBAT_MIDDLE, rest.z + 0.2).multiplyScalar(size));
+  const [side, up, ahead] = [0, 1, 2].map(k => new THREE.Vector3().setFromMatrixColumn(pivot.matrixWorld, k));
+  const cell = q => [gridCX(q.x), gridCZ(q.z), gridCY(q.y)];
+  const on = cell(at.clone().addScaledVector(up, -0.3));
+  if (!solidAt(...on)) return; // nothing there to step on
+  const slot = prints.length ? (prints[prints.length - 1].slot + 1) % MAX_PRINTS : 0;
+  if (prints.length >= MAX_PRINTS) prints.shift();
+  prints.push({ slot, on, cell: cell(at.clone().addScaledVector(up, 0.3)), age: 0 });
+  const corners = printMesh.geometry.attributes.position;
+  [[1, -1], [-1, -1], [-1, 1], [1, 1]].forEach(([x, z], k) => {
+    const p = at.clone().addScaledVector(side, x * 0.19 * size).addScaledVector(ahead, z * 0.21 * size);
+    corners.setXYZ(slot * 4 + k, p.x, p.y, p.z);
+  });
+  corners.needsUpdate = true;
+}
+function updatePrints() {
+  // Gone after five seconds, or as soon as the ground is dug away or the hole filled in
+  const lasts = p => p.age < PRINT_TICKS && solidAt(...p.on) && !solidAt(...p.cell);
+  for (const p of prints) p.age++;
+  if (!prints.every(lasts)) prints = prints.filter(lasts);
+}
+function drawPrints(lowest) {
+  // lowest: the layer above which nothing may show, because it would float over the wombat
+  printMesh.visible = prints.length > 0;
+  if (!prints.length) return;
+  const color = printMesh.geometry.attributes.color;
+  color.array.fill(0);
+  for (const p of prints) {
+    if (p.cell[2] < lowest) continue;
+    const opacity = 0.5 * Math.min(1, (PRINT_TICKS - p.age) / 60); // fades out during its last second
+    for (let k = 0; k < 4; k++) color.setW(p.slot * 4 + k, opacity);
+  }
+  color.needsUpdate = true;
+}
 
 // Level setup
 async function initLevel(idx) {
@@ -1794,10 +1702,11 @@ async function initLevel(idx) {
   trees = [];
   boulders.forEach(b => scene.remove(b.mesh));
   boulders = [];
-  particles.forEach(p => scene.remove(p));
-  particles = [];
+  clods = [];
+  prints = [];
   carriedItem = null;
   pouchItem = null;
+  if (carriedCube) scene.remove(carriedCube.mesh);
   carriedCube = null;
   boplist = cfg.items.map(type => ({ type, done: false }));
 
@@ -1949,9 +1858,9 @@ async function initLevel(idx) {
   }
 
   // Harry
-  if (harry.carrying && harry.group) harry.group.remove(harry.carrying.mesh);
+  if (harry.carrying) harry.carrying.mesh.parent.remove(harry.carrying.mesh);
   if (harry.group) scene.remove(harry.group);
-  if (!harry.group) harry.group = makeHarry(); // one Harry for all levels: his model is 29 MB
+  if (!harry.group) harry.group = makeHarry(); // one Harry for all levels
   harry.group.visible = true;
   Object.assign(harry, randomOpenGround());
   harry.safeTimer = 20;
@@ -1970,6 +1879,9 @@ async function initLevel(idx) {
   harry.towerC = null; harry.towerR = null;
   harry.rampDir = null; harry.rampStep = 0;
   harry.rampStartC = null; harry.rampStartR = null;
+  harry.walking = false;
+  harry.pace = HARRY_PACE;
+  harry.fallSpeed = harry.effort = harry.armsUp = harry.dance = 0;
 
   // Wombat starts on the grass beside the shaft, not hanging over it
   wombat.c = sc - 1;
@@ -1987,8 +1899,10 @@ async function initLevel(idx) {
   heldMoves = [];
   queuedMove = null;
   if (viewMode !== 'overhead') { cameraAngle = FACING_VIEW[0]; turnTarget = null; }
-  if (!wombat.mesh) setWombatMesh(createFallbackWombat()); // still downloading: play with the stand-in
-  if (wombat.mesh) wombat.mesh.position.set(worldX(wombat.c), getFloorY(wombat.c, wombat.r, wombat.l), worldZ(wombat.r));
+  if (!wombat.mesh) setWombatMesh(createWombatMesh(WOMBAT_COLOR, 1)); // still downloading: play with the stand-in
+  wombat.mesh.position.set(worldX(wombat.c), getFloorY(wombat.c, wombat.r, wombat.l), worldZ(wombat.r));
+  wombat.mesh.rotation.y = FACING_ANGLES[wombat.facing];
+  wombat.pitch = 0;
 
   // AI Wombat
   if (aiWombat.mesh) scene.remove(aiWombat.mesh);
@@ -1996,7 +1910,7 @@ async function initLevel(idx) {
     ...randomOpenGround(),
     l: SKY,
     facing: 0,
-    mesh: createWombatMesh(0x1a3c6e, 0.9),
+    mesh: createWombatMesh(AI_WOMBAT_COLOR, 0.9),
     state: 'idle',
     timer: 0,
     thinkTimer: 0,
@@ -2078,13 +1992,14 @@ function setCameraTarget(who) {
   setText('followAiBtn', who === 'ai' ? 'Back to my wombat' : 'Follow AI wombat');
 }
 document.getElementById('followAiBtn').addEventListener('click', e => {
+  e.currentTarget.blur(); // or Space would press the button again
+  if (isShowtime()) return;
   if (cameraTarget !== 'ai') setView('overhead');
   setCameraTarget(cameraTarget === 'ai' ? 'player' : 'ai');
-  e.currentTarget.blur(); // or Space would press the button again
 });
 document.getElementById('viewBtn').addEventListener('click', e => {
-  cycleView();
   e.currentTarget.blur();
+  if (!isShowtime()) cycleView();
 });
 
 // Input
@@ -2143,7 +2058,7 @@ function handleKey(k, move = getCameraRelativeMove(k)) {
   if (lower === ' ') {
     // Treasure always wins over loose dirt
     if (carriedCube) dropCube();
-    else if (carriedItem || itemAt(wombat.c, wombat.r, wombat.l) || treeItemInReach()) togglePickup();
+    else if (carriedItem || itemInReach() || treeItemInReach()) togglePickup();
     else if (cubeInFront()) pickupCube();
     else showMessage('Nothing to pick up here');
     return;
@@ -2160,8 +2075,10 @@ function handleKey(k, move = getCameraRelativeMove(k)) {
   if (move) {
     dc = move.dc;
     dr = move.dr;
-    // After free-looking with the mouse, line the view up with the tunnel again
-    if (viewMode !== 'overhead' && !mouseDown) turnTo(nearestQuarter(viewAngle()));
+    // Always nose first, whichever way the wombat goes
+    wombat.facing = FACING_DIRS.findIndex(d => d.c === dc && d.r === dr);
+    if (viewMode === 'first' && facingFromAngle(viewAngle()) !== wombat.facing) turnTo(FACING_VIEW[wombat.facing]); // and you look where it points
+    else if (viewMode !== 'overhead' && !mouseDown) turnTo(nearestQuarter(viewAngle())); // line up with the tunnel again after looking around
   } else if (lower === 'i' || k === 'pageup') {
     dl = -1;
   } else if (lower === 'k' || k === 'pagedown') {
@@ -2171,14 +2088,6 @@ function handleKey(k, move = getCameraRelativeMove(k)) {
   if (wombat.l === SKY && dl === -1) dl = 0; // can't go above sky
 
   if (!dc && !dr && !dl) return;
-
-  // Face the direction of horizontal movement
-  // (in first person you keep looking ahead while stepping sideways or back)
-  if (viewMode === 'first') wombat.facing = facingFromAngle(viewAngle());
-  else if (dc === 0 && dr === -1) wombat.facing = 0; // north
-  else if (dc === 1 && dr === 0) wombat.facing = 1;  // east
-  else if (dc === 0 && dr === 1) wombat.facing = 2;  // south
-  else if (dc === -1 && dr === 0) wombat.facing = 3; // west
 
   // Shift + direction = push the object in front one cell (wombat stays put)
   if (keys['shift']) {
@@ -2338,11 +2247,16 @@ function fillHole(c, r, l) {
 }
 
 
+function sendHarry(c, r, pace = HARRY_PACE) {
+  harry.c = c; harry.r = r;
+  harry.pace = pace;
+  harry.walking = true; // walkHarry() takes him there
+}
 function settleHarry() {
-  // Harry drops down any hole he is standing over
-  if (harry.state !== 'present' && !harry.fallen) return;
+  // Harry drops down any hole he is standing over, once he has got there
+  if (harry.walking || harry.state !== 'present' && !harry.fallen) return;
   const start = harry.l;
-  while (harry.l < BEDROCK_LAYER - 1 && !solidAt(harry.c, harry.r, harry.l + 1) && !boulderOccupies(harry.c, harry.r, harry.l + 1)) harry.l++;
+  while (!hasFooting(harry.c, harry.r, harry.l)) harry.l++;
   if (harry.l > start && !harry.fallen) {
     harry.fallen = true;
     sfx('hit');
@@ -2373,7 +2287,8 @@ function randomOpenGround() {
 function rescueHarry() {
   const spot = nearestOpenGround(harry.c, harry.r);
   if (!spot) return false;
-  harry.c = spot.c; harry.r = spot.r; harry.l = SKY;
+  sendHarry(spot.c, spot.r, PUSHED_PACE);
+  harry.l = SKY;
   harry.fallen = false;
   harry.safeTimer = 45; // seconds of being careful (and left alone)
   sfx('check');
@@ -2404,9 +2319,9 @@ function canHarryWanderTo(c, r, l) {
 
 function pushHarry(fd) {
   if (harry.fallen) return rescueHarry();
+  if (!hasFooting(harry.c, harry.r, harry.l)) return true; // he is already on his way into a hole
   if (!canHarryEnter(harry.c + fd.c, harry.r + fd.r, harry.l)) return false;
-  harry.c += fd.c; harry.r += fd.r;
-  settleHarry();
+  sendHarry(harry.c + fd.c, harry.r + fd.r, PUSHED_PACE);
   return true;
 }
 
@@ -2444,6 +2359,7 @@ function digAndDisplace(nc, nr, nl, dc, dr, dl, digColor) {
   setTile(nc, nr, nl, AIR);
   revealItems(nc, nr, nl);
   moveWombatTo(nc, nr, nl);
+  wombat.digging = nl; // sprays dirt all the way in
   sfx('dig');
   spawnParticles(nc, nr, nl, digColor, 4);
   return true;
@@ -2460,9 +2376,12 @@ function tryMove() {
   if (treeAt(nc, nr, nl)) return blocked(dl > 0 ? 'Tree roots — dig somewhere else' : nl === SKY ? 'A tree blocks the way' : 'Tree roots — go round, or dig deeper');
   if (boulderOccupies(nc, nr, nl === SKY ? SURFACE : nl)) return blocked('Blocked by boulder — dig around it');
   if (harryAt(nc, nr, nl)) {
+    if (!harry.fallen && !hasFooting(nc, nr, nl)) { heldMoves = []; return; } // stop at the edge while he drops in
     if (!pushHarry({ c: dc, r: dr, l: dl })) return blocked('Harry won\'t budge');
     return moveWombatTo(nc, nr, nl);
   }
+  // Harry may still be on his way out of this cell: hurry him along
+  if (harry.walking && nl === harry.l && gridCX(harry.group.position.x) === nc && gridCZ(harry.group.position.z) === nr) harry.pace = PUSHED_PACE;
   if (nl === SKY) return moveWombatTo(nc, nr, nl);
 
   const rock = rockAt(nc, nr, nl);
@@ -2470,6 +2389,7 @@ function tryMove() {
     if (dl || !canPushObjectTo(nc + dc, nr + dr, nl)) return blocked('That rock is stuck — dig around it');
     rock.c += dc; rock.r += dr;
     moveWombatTo(nc, nr, nl);
+    wombat.pushing = rock;
     sfx('dig');
     spawnParticles(nc, nr, nl, 0x888888, 5);
     return;
@@ -2482,12 +2402,81 @@ function tryMove() {
   }
 }
 
-const MOVE_TICKS = 12;
+// How both wombats get around
+const MOVE_TICKS = 12;    // ticks your wombat takes to walk one cell
+const AI_MOVE_TICKS = 40; // the AI wombat ambles
+const STRIDE = 2;         // ground covered by one full cycle of the legs
+const GAIT = { legFL: 0, legBR: 0.5, legFR: Math.PI, legBL: Math.PI + 0.5 }; // opposite corners step together, back feet a little late
+
+function startWalk(w, ticks) {
+  // Call this when a wombat's cell has changed; walkWombat() takes it there
+  w.from = w.mesh.position.clone();
+  w.moving = true;
+  w.moveTicks = w.moveTimer = ticks;
+  w.digging = w.pushing = null;
+}
 function moveWombatTo(c, r, l) {
+  if (c === wombat.c && r === wombat.r && viewMode !== 'first') {
+    // Straight up or down, its feet need a wall: in front of it going up, behind it going down
+    const s = l < wombat.l ? 1 : -1, deep = Math.max(l, wombat.l);
+    const wall = [0, 1, 3, 2].map(turn => (wombat.facing + turn) % 4).find(f => solidAt(c + s * FACING_DIRS[f].c, r + s * FACING_DIRS[f].r, deep));
+    if (wall !== undefined) wombat.facing = wall;
+  }
   wombat.c = c; wombat.r = r; wombat.l = l;
-  wombat.moving = true;
-  wombat.moveTimer = MOVE_TICKS;
-  wombat.from = wombat.mesh ? wombat.mesh.position.clone() : null;
+  startWalk(wombat, MOVE_TICKS);
+}
+
+function turnToward(angle, goal, speed) {
+  const diff = Math.atan2(Math.sin(goal - angle), Math.cos(goal - angle));
+  return angle + clamp(diff * 0.45, -speed, speed);
+}
+
+function walkWombat(w, turnSpeed) {
+  // One tick of movement. A wombat always goes nose first: it turns on the spot, or tips
+  // up or down, until its nose points the way it is going, and only then sets off.
+  const { position, rotation } = w.mesh;
+  const before = position.clone(), heading = rotation.y;
+  const goal = new THREE.Vector3(worldX(w.c), wombatY(w), worldZ(w.r));
+  const way = w.moving ? goal.clone().sub(w.from).normalize() : new THREE.Vector3();
+  const level = Math.hypot(way.x, way.z) > 0.1; // rather than straight up or down
+  rotation.y = turnToward(heading, level ? Math.atan2(way.x, way.z) : FACING_ANGLES[w.facing], turnSpeed);
+  w.pitch = turnToward(w.pitch || 0, Math.asin(clamp(-way.y, -1, 1)), turnSpeed); // 90 degrees for straight up or down
+  const walking = w.moving;
+  if (walking) {
+    const nose = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(w.pitch, rotation.y, 0, 'YXZ'));
+    const setOff = nose.dot(way) > 0.94 || !way.lengthSq();
+    if (setOff) w.moveTimer--;
+    // Even speed from cell to cell, so holding a key glides instead of lurching
+    position.lerpVectors(w.from, goal, 1 - w.moveTimer / w.moveTicks);
+    if (setOff && w.digging) sprayDirt(w);
+    if (w.moveTimer <= 0) w.moving = false;
+  } else glide(w.mesh, goal.x, goal.y, goal.z);
+  const moved = position.distanceTo(before), turned = Math.abs(rotation.y - heading) * 0.6;
+  if (walking) poseWombat(w, moved, turned); else poseWombat(w, 0, moved + turned);
+  w.mesh.userData.blob.visible = Math.abs(w.pitch) < 0.6 && (solidAt(w.c, w.r, w.l) || solidAt(w.c, w.r, w.l + 1));
+}
+
+function poseWombat(w, walked, shuffled) {
+  // The legs swing by the ground covered, so they keep pace with the wombat and stop with it
+  const { pivot, joints, size } = w.mesh.userData, circle = Math.PI * 2;
+  const before = w.stride || 0, stride = before + (walked + shuffled) / STRIDE * circle;
+  w.effort = (w.effort || 0) + (Math.min(1, (walked + shuffled) / 0.05) - (w.effort || 0)) * 0.25;
+  // It turns around the middle of its cell, so on its nose or tail its feet are against the wall
+  const reach = BLOCK / 2 - WOMBAT_MIDDLE * size;
+  pivot.rotation.x = w.pitch;
+  pivot.position.set(0, BLOCK / 2 - Math.cos(w.pitch) * reach, -Math.sin(w.pitch) * reach);
+  for (const name in GAIT) {
+    const leg = joints[name], phase = stride + GAIT[name];
+    leg.rotation.x = Math.sin(phase) * 0.6 * w.effort;
+    leg.position.y = leg.userData.rest + Math.max(0, -Math.cos(phase)) * 0.12 * w.effort; // lifted on the way forward
+    // Each foot comes down when it is furthest forward, three quarters of the way round
+    const steps = angle => Math.floor(angle / circle - 0.75);
+    if (walked > 0.02 && steps(phase) > steps(before + GAIT[name])) leavePrint(w, name);
+  }
+  const waddle = calmMotion.matches ? 0 : Math.sin(stride) * w.effort;
+  joints.body.rotation.set(0, waddle * 0.07, waddle * 0.1);
+  joints.head.rotation.set(0, -waddle * 0.08, waddle * 0.03);
+  w.stride = stride % circle;
 }
 
 function revealItems(c, r, l) {
@@ -2522,10 +2511,8 @@ function togglePickup() {
       sfx('drop');
     }
   } else {
-    const item = itemAt(wombat.c, wombat.r, wombat.l);
-    if (item && item.found) {
-      if (item === pouchItem) pouchItem = null;
-      item.inPouch = false;
+    const item = itemInReach();
+    if (item) {
       carriedItem = item;
       item.mesh.visible = false;
       sfx('pickup');
@@ -2665,6 +2652,7 @@ function callHarry() {
 // Game logic
 function update(dt) {
   // One fixed 1/60 s step, so the game runs at the same speed on every display
+  if (state === 'levelcomplete') return celebrate(dt);
   if (state !== 'playing') return;
   frameCount++;
 
@@ -2679,20 +2667,31 @@ function update(dt) {
   if (harry.state === 'absent') updateThieves(dt);
   else if (thieves.length) clearThieves(true);
   updateParticles(dt);
+  updatePrints();
   updatePhysics();
   checkDeliveries();
   updateAIWombat(dt);
 }
 
+function celebrate(dt) {
+  // Harry's list is done. Everyone finishes their step, and he dances before the next level starts.
+  frameCount++;
+  walkWombat(wombat, 0.42);
+  carryLoad();
+  walkWombat(aiWombat, 0.15);
+  if (harry.walking) walkHarry(); else danceHarry();
+  updateParticles(dt);
+  updatePrints();
+  updatePhysics();
+  if (harry.dance >= DANCE_TICKS) {
+    state = 'loading';
+    nextLevel();
+  }
+}
+
 function updateWombat(dt) {
   if (!wombat.mesh) return;
-  const pos = wombat.mesh.position;
-  const goal = () => new THREE.Vector3(worldX(wombat.c), wombatY(wombat), worldZ(wombat.r));
-
-  if (wombat.moving && --wombat.moveTimer <= 0) {
-    wombat.moving = false;
-    pos.copy(goal());
-  }
+  walkWombat(wombat, 0.42);
   if (wombat.bumpTimer > 0) wombat.bumpTimer--;
   if (!wombat.moving) {
     const held = !keys['shift'] && !(wombat.bumpTimer > 0) && heldMoves[heldMoves.length - 1];
@@ -2704,29 +2703,20 @@ function updateWombat(dt) {
   const walking = viewMode === 'third' && wombat.moving && !mouseDown && heldMoves.some(h => h.move);
   wombat.sideTicks = walking && wombat.facing !== facingFromAngle(viewAngle()) ? (wombat.sideTicks || 0) + 1 : 0;
   if (wombat.sideTicks > MOVE_TICKS * 3) turnTo(FACING_VIEW[wombat.facing]);
-  // Even speed from cell to cell, so holding a key glides instead of lurching
-  if (wombat.moving && wombat.from) pos.lerpVectors(wombat.from, goal(), 1 - wombat.moveTimer / MOVE_TICKS);
-  else glide(wombat.mesh, ...goal().toArray());
-
-  const blob = wombat.mesh.userData.blob;
-  if (blob) blob.visible = solidAt(wombat.c, wombat.r, wombat.l) || solidAt(wombat.c, wombat.r, wombat.l + 1);
-
-  // Face the direction the wombat is pointed
-  if (viewMode === 'first') wombat.facing = facingFromAngle(viewAngle());
-  const targetAngle = FACING_ANGLES[wombat.facing];
-  let angleDiff = targetAngle - wombat.mesh.rotation.y;
-  while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-  while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-  wombat.mesh.rotation.y += angleDiff * 0.2;
-
+  // Standing still in first person, the body turns with the view
+  if (viewMode === 'first' && !wombat.moving) wombat.facing = facingFromAngle(viewAngle());
+  carryLoad();
+}
+function carryLoad() {
   // Whatever is carried rides on the wombat's back, small enough not to hide it
   const load = carriedItem || carriedCube;
   if (load) {
-    const p = wombat.mesh.position;
+    const p = wombat.mesh.position, { pivot, height } = wombat.mesh.userData;
     load.mesh.visible = true;
     if (carriedItem) load.mesh.scale.setScalar(0.55);
-    load.mesh.position.set(p.x, p.y + (wombat.mesh.userData.height || 1.5) + (carriedItem ? 0.4 : 0.3), p.z);
-    if (viewMode === 'first') {
+    pivot.updateWorldMatrix(true, false);
+    load.mesh.position.set(0, height - WOMBAT_MIDDLE + (carriedItem ? 0.4 : 0.3), 0).applyMatrix4(pivot.matrixWorld);
+    if (shownView() === 'first') {
       // Hold it low in front of your nose instead
       const fx = -Math.sin(cameraAngle), fz = -Math.cos(cameraAngle);
       load.mesh.position.set(p.x + fx * 0.95 - fz * 0.35, p.y + EYE_HEIGHT - 0.5, p.z + fz * 0.95 + fx * 0.35);
@@ -2763,9 +2753,15 @@ function deliverItem(item) {
   sfx('check');
   showMessage('Harry checks off ' + ITEM_CATALOG[item.type].name + '!');
   if (boplist.every(b => b.done)) {
-    state = 'levelcomplete';
+    state = 'levelcomplete'; // from here on celebrate() runs instead of update()
+    if (harry.state === 'returning') bringHarryBack();
+    harry.state = 'present';
+    const floor = !hasFooting(harry.c, harry.r, harry.l) && nearestOpenGround(harry.c, harry.r);
+    if (floor) sendHarry(floor.c, floor.r); // he can't dance over a hole
+    scentItem = null;
     sfx('win');
-    setTimeout(nextLevel, 1500);
+    flyCamera();
+    updateUI();
   }
 }
 
@@ -2802,22 +2798,17 @@ function harryPickupCube(cube) {
   if (!cube || !dirtCubes.includes(cube)) return false;
   dirtCubes = dirtCubes.filter(c => c !== cube);
   harry.carrying = cube;
-  if (harry.group) {
-    harry.group.add(cube.mesh);
-    cube.mesh.position.set(0.6, 2.0, 0.4);
-  }
+  holdCube(cube);
   return true;
 }
 
 function harryPlaceCarrying(c, r, l) {
   if (!harry.carrying) return false;
   const cube = harry.carrying;
-  if (harry.group) harry.group.remove(cube.mesh);
   cube.c = c; cube.r = r; cube.l = l;
   cube.placed = true;
-  if (!scene) return false;
-  cube.mesh.position.copy(harry.group.position).y += 2;
-  scene.add(cube.mesh);
+  scene.attach(cube.mesh); // falls from his hand to its place
+  cube.mesh.rotation.set(0, 0, 0);
   dirtCubes.push(cube);
   harry.carrying = null;
   return true;
@@ -2828,13 +2819,11 @@ function harryMoveToward(tc, tr, tl) {
   const dc = Math.sign(tc - harry.c);
   const dr = Math.sign(tr - harry.r);
   if (dc !== 0 && canHarryWanderTo(harry.c + dc, harry.r, harry.l)) {
-    harry.c += dc;
-    settleHarry();
+    sendHarry(harry.c + dc, harry.r);
     return true;
   }
   if (dr !== 0 && canHarryWanderTo(harry.c, harry.r + dr, harry.l)) {
-    harry.r += dr;
-    settleHarry();
+    sendHarry(harry.c, harry.r + dr);
     return true;
   }
   return false;
@@ -2941,26 +2930,108 @@ function harryProjectTick() {
       const dir = FACING_DIRS[randInt(0, 3)];
       const nc = harry.c + dir.c;
       const nr = harry.r + dir.r;
-      if (canHarryWanderTo(nc, nr, harry.l)) {
-        harry.c = nc; harry.r = nr;
-        settleHarry();
-      }
+      if (canHarryWanderTo(nc, nr, harry.l)) sendHarry(nc, nr);
       break;
     }
   }
 }
 
-function updateHarry(dt) {
-  if (harry.group) {
-    const p = harry.group.position;
-    const dx = worldX(harry.c) - p.x, dz = worldZ(harry.r) - p.z;
-    glide(harry.group, worldX(harry.c), getFloorY(harry.c, harry.r, harry.l), worldZ(harry.r));
-    if (Math.hypot(dx, dz) > 0.3) {
-      let turn = Math.atan2(dx, dz) - harry.group.rotation.y;
-      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      harry.group.rotation.y += turn * 0.2;
+// How Harry gets around
+const HARRY_PACE = BLOCK / 60;               // ground he covers per tick when he goes by himself
+const PUSHED_PACE = BLOCK / MOVE_TICKS / 1.2; // and when a wombat shoves him along
+const HARRY_STRIDE = 1.75;                   // ground covered by two steps
+
+function walkHarry() {
+  // One tick of movement. He turns to face the way he is going and then walks there. A hole
+  // swallows him once he is right over it, and a boost lifts him out before he walks off.
+  const { position, rotation } = harry.group;
+  const dx = worldX(harry.c) - position.x, dz = worldZ(harry.r) - position.z, far = Math.hypot(dx, dz);
+  const ground = getFloorY(harry.c, harry.r, harry.l), before = rotation.y;
+  let walked = 0;
+  if (position.y < ground - 0.01) position.y = Math.min(ground, position.y + 0.5);
+  else if (far > 0.001) {
+    const heading = Math.atan2(dx, dz);
+    if (far > 0.05) rotation.y = turnToward(before, heading, 0.14);
+    if (harry.pace > HARRY_PACE || far <= 0.05 || Math.cos(heading - rotation.y) > 0.8) {
+      walked = Math.min(far, far > BLOCK * 1.1 ? Math.max(harry.pace, far / MOVE_TICKS) : harry.pace);
+      position.x += dx / far * walked;
+      position.z += dz / far * walked;
     }
+  } else if (position.y > ground + 0.01) {
+    harry.fallSpeed += 0.018;
+    position.y = Math.max(ground, position.y - harry.fallSpeed);
   }
+  if (position.y <= ground + 0.01) harry.fallSpeed = 0;
+  harry.walking = far - walked > 0.001;
+  poseHarry(walked + Math.abs(rotation.y - before) * 0.12, Math.abs(position.y - ground) > 0.3 && !harry.walking || position.y < ground - 0.01);
+}
+
+function easeHarry(name, goal, speed) { return harry[name] += (goal - harry[name]) * speed; }
+function setHarryLegs(bend) {
+  // bend(side) returns [thigh forward, knee bent] in radians. His soles stay level, and his
+  // body sinks until the lower foot is on the ground.
+  const { joints } = harry;
+  let reach = 0;
+  for (const side of ['L', 'R']) {
+    const [thigh, knee] = bend(side), leg = joints['leg' + side], shin = joints['shin' + side], foot = joints['foot' + side];
+    leg.rotation.x = -thigh;
+    shin.rotation.x = knee;
+    foot.rotation.x = (thigh - knee) * 0.8;
+    reach = Math.max(reach, -shin.position.y * Math.cos(thigh) - foot.position.y * Math.cos(thigh - knee));
+  }
+  const full = -joints.shinL.position.y - joints.footL.position.y;
+  joints.body.position.y = joints.body.userData.rest - full + reach;
+}
+function poseHarry(walked, airborne) {
+  // His legs swing by the ground he covers, so they keep pace with him and stop when he does
+  const { joints } = harry;
+  harry.stride = ((harry.stride || 0) + Math.min(walked / HARRY_STRIDE * Math.PI * 2, 0.4)) % (Math.PI * 2);
+  const effort = easeHarry('effort', Math.min(1, walked / 0.03), 0.15), up = easeHarry('armsUp', airborne ? 1 : 0, 0.2);
+  const swing = side => harry.stride + (side === 'L' ? 0 : Math.PI);
+  setHarryLegs(side => [Math.sin(swing(side)) * 0.42 * effort, Math.max(0, Math.cos(swing(side))) * 0.9 * effort]);
+  for (const [side, out] of [['L', 1], ['R', -1]]) {
+    const arm = joints['arm' + side], fore = joints['fore' + side], holding = side === 'L' && harry.carrying;
+    arm.rotation.set(Math.sin(swing(side)) * (holding ? 0.05 : 0.35) * effort, 0, out * up * 1.5);
+    fore.rotation.set(holding ? HOLDING : -0.25 * effort, 0, out * up * 0.8);
+  }
+  const sway = calmMotion.matches ? 0 : Math.sin(harry.stride) * effort;
+  joints.body.rotation.set(0.04 * effort, -sway * 0.08, 0);
+  joints.head.rotation.set(0, sway * 0.08, 0);
+}
+
+const DANCE_TICKS = 4 * 60;
+function danceHarry() {
+  // His list is done! Arms up, knees up, a twirl in the middle, and he always faces you.
+  const { joints, group } = harry, t = ++harry.dance / 60, calm = calmMotion.matches;
+  const beat = t * Math.PI * 2 * (calm ? 0.8 : 1.6), swing = Math.sin(beat); // two steps to a beat
+  const up = easeHarry('armsUp', t < DANCE_TICKS / 60 - 0.35 ? 1 : 0, 0.15), step = (calm ? 0.35 : 1) * up;
+  const twirl = calm ? 0 : clamp((t - 1.75) / 0.75, 0, 1), spin = twirl * twirl * (3 - 2 * twirl);
+  setHarryLegs(side => {
+    const lift = Math.max(0, side === 'L' ? swing : -swing) * step;
+    return [lift * 1.1, lift * 1.4];
+  });
+  joints.body.position.y += Math.abs(swing) * 0.14 * step; // a hop on every step
+  joints.body.rotation.set(0, swing * 0.15 * step, swing * 0.1 * step);
+  joints.head.rotation.set(Math.abs(swing) * 0.12 * step, 0, -swing * 0.14 * step);
+  for (const [side, out] of [['L', 1], ['R', -1]]) {
+    joints['arm' + side].rotation.set(0, 0, out * up * 1.5 + swing * 0.2 * step);
+    joints['fore' + side].rotation.set(0, 0, out * up * 0.8 + swing * 0.45 * step);
+  }
+  group.rotation.y = spin && twirl < 1 ? cameraAngle + spin * Math.PI * 2 : turnToward(group.rotation.y, cameraAngle, 0.2);
+}
+
+function bringHarryBack() {
+  // He turns up where he left, or next to it if there is a hole now
+  const spot = nearestOpenGround(harry.c, harry.r);
+  if (spot) {
+    Object.assign(harry, spot, { l: SKY });
+    harry.group.position.set(worldX(spot.c), getFloorY(spot.c, spot.r, SKY), worldZ(spot.r));
+  }
+  harry.state = 'present';
+  harry.group.visible = true;
+}
+function updateHarry(dt) {
+  walkHarry();
   if (harry.safeTimer > 0) harry.safeTimer -= dt;
   if (harry.fallen) {
     // Stuck until the wombat reaches him (or he landed right on it)
@@ -2970,7 +3041,7 @@ function updateHarry(dt) {
 
   if (harry.state === 'present') {
     harry.moveTimer--;
-    if (harry.moveTimer <= 0) {
+    if (harry.moveTimer <= 0 && !harry.walking) {
       harryProjectTick();
       harry.moveTimer = randInt(80, 180);
     }
@@ -2997,19 +3068,16 @@ function updateHarry(dt) {
         harry.timer = 2;
         showMessage('Harry is coming back!');
         break;
-      case 'returning': {
-        const spot = nearestOpenGround(harry.c, harry.r);
-        if (spot) Object.assign(harry, spot, { l: SKY });
-        harry.state = 'present';
-        harry.group.visible = true;
+      case 'returning':
+        bringHarryBack();
         harry.timer = harry.nextLeave;
         break;
-      }
     }
   }
 }
 
 function getHarryStatusText() {
+  if (state === 'levelcomplete') return 'Dancing!';
   if (harry.fallen) return 'Stuck ' + harry.l + ' down! Bump him out';
   switch (harry.state) {
     case 'leaving': return 'Wandering off...';
@@ -3147,27 +3215,10 @@ function checkGameOver() {
   }
 }
 
-function updateParticles(dt) {
-  particles.forEach(p => {
-    p.position.x += p.userData.vx * dt;
-    p.position.y += p.userData.vy * dt;
-    p.position.z += p.userData.vz * dt;
-    p.userData.vy -= 9.8 * dt;
-    p.userData.life -= dt;
-  });
-  particles.filter(p => p.userData.life <= 0).forEach(p => scene.remove(p));
-  particles = particles.filter(p => p.userData.life > 0);
-}
-
 // Loose objects: everything rests on solid ground, a rock or a boulder, and falls
 // (one shared rule) when that support is dug away.
 function isSupported(o) {
-  const { c, r, l } = o;
-  if (l >= BEDROCK_LAYER - 1) return true;
-  if (l > SKY && solidAt(c, r, l)) return true; // buried, or lying on the grass
-  if (solidAt(c, r, l + 1)) return true;
-  if (rocks.some(k => k !== o && k.c === c && k.r === r && k.l === l + 1)) return true;
-  return boulderOccupies(c, r, l + 1);
+  return o.l > SKY && solidAt(o.c, o.r, o.l) || hasFooting(o.c, o.r, o.l); // buried, lying on the grass, or on top of something
 }
 function occupiedByCharacter(c, r, l) {
   return (wombat.c === c && wombat.r === r && wombat.l === l) || harryAt(c, r, l);
@@ -3178,9 +3229,9 @@ function isLoose(item) {
 
 function updatePhysics() {
   if (frameCount % 4 === 0) {
-    for (const rock of rocks) {
-      // Wombats and Harrys are strong enough to hold a rock up until they step away
-      while (!isSupported(rock) && !occupiedByCharacter(rock.c, rock.r, rock.l + 1)) rock.l++;
+    for (const o of [...rocks, ...poopWalls]) {
+      // Wombats and Harrys are strong enough to hold these up until they step away
+      while (!isSupported(o) && !occupiedByCharacter(o.c, o.r, o.l + 1)) o.l++;
     }
     for (const b of boulders) {
       const held = () => b.l >= BEDROCK_LAYER - 1 || b.cells.some(([c, r]) =>
@@ -3195,12 +3246,19 @@ function updatePhysics() {
     layoutCubes();
     settleHarry();
   }
-  for (const rock of rocks) glide(rock.mesh, worldX(rock.c), getFloorY(rock.c, rock.r, rock.l) + rock.halfHeight, worldZ(rock.r));
+  for (const rock of rocks) {
+    if (rock === wombat.pushing && wombat.moveTimer === wombat.moveTicks) continue; // the wombat is still turning towards it
+    glide(rock.mesh, worldX(rock.c), getFloorY(rock.c, rock.r, rock.l) + rock.halfHeight, worldZ(rock.r));
+  }
+  poopWalls.forEach((w, i) => {
+    const under = poopWalls.filter((v, k) => k < i && v.c === w.c && v.r === w.r && v.l === w.l).length; // fell into the same hole
+    glide(w.mesh, worldX(w.c), getFloorY(w.c, w.r, w.l) + w.halfHeight * (1 + 2 * under), worldZ(w.r));
+  });
   for (const b of boulders) glide(b.mesh, worldX(b.c) + BLOCK / 2, worldY(b.l) - BLOCK / 2 + b.halfHeight, worldZ(b.r) + BLOCK / 2);
   for (const item of items) {
     if (!isLoose(item)) continue;
     // An item in the wombat's own cell hovers overhead instead of covering it
-    const lift = item.c === wombat.c && item.r === wombat.r && item.l === wombat.l && viewMode !== 'first' ? 2.1 : 0;
+    const lift = item.c === wombat.c && item.r === wombat.r && item.l === wombat.l && viewMode !== 'first' ? 2.1 : poopIn(item.c, item.r, item.l).length * BLOCK * 0.25;
     glide(item.mesh, worldX(item.c), getFloorY(item.c, item.r, item.l) + item.halfHeight + lift, worldZ(item.r));
     item.mesh.scale.setScalar(0.8);
   }
@@ -3219,7 +3277,7 @@ function layoutCubes() {
   const counts = new Map();
   const crumbled = new Set();
   for (const q of dirtCubes) {
-    while (!isSupported(q)) q.l++;
+    while (!isSupported(q) || rockUnder(q.c, q.r, q.l)) q.l++; // cubes don't stay on a rock, they slip down beside it
     const key = q.c + ',' + q.r + ',' + q.l;
     const n = counts.get(key) || 0;
     if (n >= CUBES_PER_CELL) { crumbled.add(q); continue; }
@@ -3307,7 +3365,6 @@ function aiPushObject(pushable, dc, dr) {
     if (dirtCubeAt(bc, br, bl)) return false;
     if (poopWalls.some(w => w.c === bc && w.r === br && w.l === bl)) return false;
     obj.c = bc; obj.r = br; obj.l = bl;
-    setObjectPosition(obj);
     return true;
   }
   return false;
@@ -3325,7 +3382,8 @@ function aiDig(c, r, l) {
   setTile(c, r, l, AIR);
   revealItems(c, r, l);
   sfx('dig');
-  spawnParticles(c, r, l, 0x7a5c3c, 6);
+  aiWombat.digging = l;
+  for (let i = 0; i < 5; i++) sprayDirt(aiWombat);
   return true;
 }
 
@@ -3338,20 +3396,17 @@ function aiPushHarry(fd) {
 function updateAIWombat(dt) {
   if (!aiWombat.mesh) return;
 
-  // Smooth, slow movement so the AI looks like it is actually walking
-  const tx = worldX(aiWombat.c);
-  const ty = wombatY(aiWombat);
-  const tz = worldZ(aiWombat.r);
-  aiWombat.mesh.position.x += (tx - aiWombat.mesh.position.x) * 0.06;
-  aiWombat.mesh.position.y += (ty - aiWombat.mesh.position.y) * 0.06;
-  aiWombat.mesh.position.z += (tz - aiWombat.mesh.position.z) * 0.06;
+  // Its cell was changed below: walk there. (Less than half a cell is just the ground shifting.)
+  const { position } = aiWombat.mesh;
+  if (!aiWombat.moving && Math.hypot(worldX(aiWombat.c) - position.x, wombatY(aiWombat) - position.y, worldZ(aiWombat.r) - position.z) > BLOCK / 2) startWalk(aiWombat, AI_MOVE_TICKS);
+  walkWombat(aiWombat, 0.15);
 
   // Keep the AI on sky/surface for simplicity
   if (aiWombat.l > SURFACE) aiWombat.l = SURFACE;
 
   // The AI pauses to "think" before each action
   aiWombat.thinkTimer -= dt;
-  if (aiWombat.thinkTimer > 0) return;
+  if (aiWombat.thinkTimer > 0 || aiWombat.moving) return;
   aiWombat.thinkTimer = 1.0 + Math.random() * 0.5;
 
   switch (aiWombat.state) {
@@ -3502,7 +3557,7 @@ function updateAIWombat(dt) {
         return da < db ? h : best;
       }, holes[0]);
       const dx = Math.sign(harry.c - hole.c);
-      const dz = Math.sign(harry.r - hole.r);
+      const dz = dx ? 0 : Math.sign(harry.r - hole.r); // one way at a time: it pushes with its nose
       const targetC = harry.c + dx;
       const targetR = harry.r + dz;
 
@@ -3551,12 +3606,6 @@ function updateAIWombat(dt) {
       }
       aiWombat.mischiefSteps++;
 
-      // Drop from sky to surface so we can dig
-      if (aiWombat.l === SKY) {
-        aiWombat.l = SURFACE;
-        break;
-      }
-
       // Move onto Harry's cell
       if (aiWombat.c !== harry.c || aiWombat.r !== harry.r) {
         const moved = aiMoveToward(aiWombat, harry.c, harry.r);
@@ -3568,7 +3617,6 @@ function updateAIWombat(dt) {
       if (aiDig(aiWombat.c, aiWombat.r, SURFACE)) {
         showMessage('The AI wombat dug a hole under Harry!');
       }
-      aiWombat.l = SKY; // hop back out
       aiWombat.state = 'idle';
       break;
     }
@@ -3597,7 +3645,6 @@ function updateAIWombat(dt) {
       aiWombat.carrying.c = aiWombat.c;
       aiWombat.carrying.r = aiWombat.r;
       aiWombat.carrying.l = aiWombat.l;
-      setObjectPosition(aiWombat.carrying);
       if (aiWombat.c === aiWombat.dropC && aiWombat.r === aiWombat.dropR) {
         aiWombat.carrying = null;
         aiWombat.state = 'idle';
@@ -3613,13 +3660,6 @@ function updateAIWombat(dt) {
   if (aiWombat.state === 'idle' && (aiWombat.l === SURFACE || aiWombat.l === SKY) && Math.random() < 0.01) {
     aiDropPoop();
   }
-
-  // Face movement direction
-  const targetAngle = FACING_ANGLES[aiWombat.facing];
-  let angleDiff = targetAngle - aiWombat.mesh.rotation.y;
-  while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-  while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-  aiWombat.mesh.rotation.y += angleDiff * 0.25;
 }
 
 function setText(id, text) {
@@ -3632,11 +3672,12 @@ function toggleHelp() {
 
 function getHintText() {
   // One line telling the player what matters right now
+  if (state === 'levelcomplete') return 'That\'s everything on the Boplist!';
   const name = i => ITEM_CATALOG[i.type].name;
   if (harry.fallen) return '🆘 Harry is stuck in a hole — bump into him: ' + directionsTo(harry);
   if (carriedCube) return 'Space: drop the dirt cube (drop it in a grass hole to fill it)';
-  const here = itemAt(wombat.c, wombat.r, wombat.l);
-  if (!carriedItem && here && here.found && !here.refused) return 'Space: pick up ' + name(here);
+  const here = itemInReach();
+  if (!carriedItem && here && !here.refused) return 'Space: pick up ' + name(here);
   const inTree = !carriedItem && treeItemInReach();
   if (inTree) return 'Space: shake ' + name(inTree) + ' out of the tree';
   const load = carriedItem || pouchItem;
@@ -3710,16 +3751,13 @@ function animate() {
   const dt = Math.min(elapsed, 0.1);
   if (state === 'playing') tuneSharpness(elapsed * 1000);
   stepDebt += dt;
+  const before = state;
   while (stepDebt >= STEP) { stepDebt -= STEP; update(STEP); }
+  if (before === 'levelcomplete' && state === 'loading') return; // the next level is only half built: leave Harry on the screen
   if (grid.length) {
     updateView();
     updateCamera();
     if (state === 'playing') updateUI();
-  }
-
-  // Update Harry GLB animations
-  if (harryAnimMixers.length && dt) {
-    harryAnimMixers.forEach(m => m.update(dt));
   }
 
   // Scent trail: a line and beacon that show through the dirt
@@ -3747,7 +3785,7 @@ function animate() {
 initThree();
 loadWombat();
 harry.group = makeHarry(); // start the big downloads while the title screen is up
-loadTreeModel();
+loadTree();
 animate();
 </script>
 </body>

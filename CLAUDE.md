@@ -7,23 +7,25 @@ This directory is a standalone mini-repo for the Harry's Burrow 3D browser game.
 ```
 harrys-burrow-3d/
 ├── index.html         # entire game (HTML, CSS, Three.js code)
-├── lib/STLLoader.js   # bundled loader for the wombat model
-├── models/            # external 3D assets (wombat STL, Harry GLB, tree glTF), about 105 MB
+├── models/*.glb       # the three small model files the game loads (3 MB)
+├── models/*/          # their full-size originals (112 MB), only read by tools/slim-models.mjs
+├── tools/             # makes the small model files from the originals (Node, no dependencies)
+├── lib/STLLoader.js   # not used any more
 ├── README.md          # human-facing quick start and rules
 └── CLAUDE.md          # this file
 ```
 
 ## Architecture
 
-- Single-file game using Three.js r128 (loaded from CDN), plus GLTFLoader for realistic models.
+- Single-file game using Three.js r128 (loaded from CDN), plus GLTFLoader for the models.
 - Grid-based world. Cells are `(c, r, l)`: column, row, layer.
   - `l = 0` — sky layer: standing on the grass (walkable without digging)
   - `l = 1` — surface grass blocks (diggable); the top of the grass is at `y = 0`
   - `l = 2..7` — dirt layers
   - `l = 8` — bedrock floor
 - The simulation (`update`) runs in fixed 1/60 s steps, separate from drawing, so game speed does not depend on the frame rate. Timers counted in ticks are in 60ths of a second.
-- The player (wombat), Harry, thieves, and the AI wombat live on the grid; their meshes glide after their cell.
-- The wombats, Harry, and trees are loaded STL/GLB/glTF models from `models/`; everything else (items, rocks, dirt cubes, boulders, poop walls, thieves) is procedural.
+- The player (wombat), Harry, thieves, and the AI wombat live on the grid. Their cell changes at once and their mesh catches up: the wombats and Harry walk there, the rest glide.
+- The wombats, Harry, and trees are loaded from `models/*.glb`; everything else (items, rocks, dirt cubes, boulders, poop walls, thieves) is procedural.
 
 ### Terrain rendering
 
@@ -37,23 +39,38 @@ harrys-burrow-3d/
 
 - `viewMode` is `'overhead'`, `'third'`, or `'first'`; change it with `setView()`. `V`, the View button, and `zoomView()` (scroll wheel) all go through it.
 - `updateCamera()` places the camera. `cameraAngle` is shared by all views, and each view has its own distance and pitch.
-- Movement keys are relative to the view: `getCameraRelativeMove()`. A held key keeps its grid direction while the camera turns.
+- Movement keys are relative to the view: `getCameraRelativeMove()`. A held key keeps its grid direction when the game turns the camera, and turns along when the player does (`steerHeldKeys()`).
 - In first person underground, the camera sits at the back of the cell (`eyeBack`) so walls, floor, and roof are visible, and the wombat's own mesh is hidden.
 - Following the AI wombat only works in the overhead view.
+- When the list is done, `isShowtime()` is true and every view shows Harry's dance from the front (`shownView()`). Use `shownView()` for anything that depends on what is on screen, and `viewMode` for what the player chose. Until the dance is over, zooming and the view buttons do nothing.
+
+### Walking
+
+- Both wombats move with `walkWombat()`: set the new cell, call `startWalk()` (or `moveWombatTo()`), and it does the rest. **A wombat always goes nose first.** It turns, or tips its nose down or up (`pitch`), before it sets off, so never move its mesh directly.
+- `poseWombat()` swings the legs by the ground covered, never by time, so the feet don't slide. The same goes for Harry in `poseHarry()`.
+- Each time a foot comes down, `leavePrint()` puts a print on the surface under it: floor, wall, or roof. Prints point the way the wombat went and last `PRINT_TICKS`.
+- Move Harry with `sendHarry()`. His cell changes at once; `walkHarry()` turns him, walks him there, and only then lets him fall (`settleHarry()` waits while `harry.walking`). If you push him over a hole, your wombat stops at the edge until he is down. When he is boosted out of a hole he goes up first and across second.
+- Harry's list and the dirt cube he carries hang on his forearms (`setHarryModel()`, `holdCube()`).
+- `celebrate()` replaces `update()` while `state` is `'levelcomplete'`: everyone finishes their step, `danceHarry()` runs for `DANCE_TICKS`, and then the next level starts.
+- With reduced motion turned on (`calmMotion`), nobody sways or spins, and the dance is a gentle one.
+- Prints (`printMesh`) and flying dirt (`clodMesh`) are one instanced mesh each, with a fixed number of slots.
 
 ### Moving, falling, and stacking
 
 - The wombat grips the walls and never falls. Harry does fall (`settleHarry`), and only the wombat can get him out (`rescueHarry`).
-- Rocks, boulders, items, and dirt cubes all fall by one shared rule in `updatePhysics()` (`isSupported`).
-- `layoutCubes()` piles dirt cubes into the corners of their cell. A cell holds at most `CUBES_PER_CELL`; extras crumble away.
-- Digging a block makes 4 small dirt cubes (`spawnDigCubes`): onto the grass around the hole at the surface, otherwise behind the wombat and in the dug cell.
+- Rocks, boulders, poop, items, and dirt cubes all fall in `updatePhysics()`. Whatever stands or lies somewhere is held up by the same things (`hasFooting()`): earth, a rock, or a boulder in the cell below.
+- `layoutCubes()` piles dirt cubes into the corners of their cell. A cell holds at most `CUBES_PER_CELL`; extras crumble away. Cubes never lie on a rock: they slip down beside it.
+- Poop keeps the wombat out of its cell, so `itemInReach()` lets it take a treasure from the next cell when there is poop on top of it.
+- Digging a block makes 4 small dirt cubes (`spawnDigCubes`): onto the grass around the hole at the surface, otherwise behind the wombat and in the dug cell. `sprayDirt()` throws loose dirt out behind the digger; it is only for show.
 - Thieves take the shortest way round trees and boulders (`stepRoundObstacles`) and claw through poop walls.
 
 ### Loading and speed
 
-- All models start downloading at page load. If the wombat is not there yet when a level starts, a stand-in is used and swapped when it arrives (`setWombatMesh`); Harry does the same. One Harry is reused for all levels.
-- The models are far too detailed for real time, so they are thinned at load: the wombat with `simplifyGeometry()` (500k to about 48k triangles), the trees with `thinLeaves()` and `keepLargestPieces()` (over 1 million to about 130k triangles each).
+- All models start downloading at page load through `loadModel()`. If the wombat is not there yet when a level starts, a stand-in is used and swapped when it arrives (`setWombatMesh`); Harry does the same (`setHarryModel`). One Harry is reused for all levels. A level waits up to 8 seconds for the tree.
+- The stand-ins have the same named joints as the models (`WOMBAT_JOINTS`, `HARRY_JOINTS`), so everything that moves works with both. Keep it that way.
+- The originals are far too detailed for real time. `tools/slim-models.mjs` makes the files the game uses: the wombat from 500k to 12k triangles, Harry to 25k, a tree from over 1 million to 77k. It also adds the joints and how strongly each one pulls on the skin. To change a joint, change it there and in the stand-in, then remake the file.
 - The scene is drawn without gamma correction, so glTF textures have to go through `matchSceneColors()` or they come out nearly black.
+- `loadModel()` fetches textures as ordinary images. GLTFLoader's own way (`ImageBitmap`) turns the see-through parts of the leaf picture black in Safari.
 - The game draws at the screen's own pixel ratio (up to 2) and `tuneSharpness()` lowers it if frames take too long.
 
 ## Key constants
@@ -101,11 +118,12 @@ Browsers slow down hidden tabs to a few frames per second. Only judge smoothness
 
 ## Deployment
 
-Copy the game file and the `lib/` and `models/` directories to the live directory:
+Copy the game file and the three small model files to the live directory:
 
 ```bash
 cp index.html README.md CLAUDE.md ~/phred.boppers.net/harrys-burrow-3d/
-cp -r lib models ~/phred.boppers.net/harrys-burrow-3d/
+mkdir -p ~/phred.boppers.net/harrys-burrow-3d/models
+cp models/*.glb ~/phred.boppers.net/harrys-burrow-3d/models/
 ```
 
 Live URL: https://phred.boppers.net/harrys-burrow-3d/
@@ -113,8 +131,8 @@ Live URL: https://phred.boppers.net/harrys-burrow-3d/
 ## Conventions
 
 - Keep the game in one file unless it becomes unwieldy.
-- External 3D models (STL/GLB/glTF) live in `models/` and are loaded via STLLoader (`lib/STLLoader.js`) or GLTFLoader; procedural fallbacks are used if a model fails to load.
-- No build tools or bundlers.
+- External 3D models live in `models/` as `.glb` files and are loaded with `loadModel()`; procedural fallbacks are used if a model fails to load. Credit their authors in `README.md`.
+- No build tools or bundlers. `tools/` is only for remaking the model files.
 - When changing mechanics, update this file and `README.md` if the public interface changes.
 
 ## Things that are intentionally rough / easy to extend
@@ -122,8 +140,8 @@ Live URL: https://phred.boppers.net/harrys-burrow-3d/
 - The AI wombat uses a simple state machine and can get stuck.
 - Harry's project AI is basic and may abandon projects when cubes are scarce.
 - Boulders do not damage characters when they land.
-- `models/harry/man_bust.obj` (13 MB) is not used by the game.
+- `models/harry/man_bust.obj` (13 MB) is not used by the game or by `tools/`.
 
 ## Positioning convention
 
-Characters and loose objects always stand on what is below them via `getFloorY(c, r, l)`: on top of the cell if it is still solid (grass), otherwise on the cell's own floor. Use `wombatY()` for the wombats, which hang on the rim when they are over a hole in the grass. Each moving mesh stores its world height in `userData.height` so carried items can be held at mouth level rather than a fixed offset.
+Characters and loose objects always stand on what is below them via `getFloorY(c, r, l)`: on top of the cell if it is still solid (grass), otherwise on the cell's own floor. Use `wombatY()` for the wombats, which hang on the rim when they are over a hole in the grass. What a wombat carries rides on its back (`carryLoad()`), placed with its `userData.height` and `pivot` so it tips along when the wombat climbs.
