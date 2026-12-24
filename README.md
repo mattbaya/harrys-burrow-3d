@@ -1,6 +1,6 @@
 # Harry's Burrow 3D
 
-A browser-based digging game built with Three.js. You play as a wombat retrieving items from Harry Baya's BopList while Harry wanders around, falls in holes, and occasionally wanders off.
+A browser-based digging game built with Three.js. You play as a wombat retrieving items from Harry Baya's BopList while Harry wanders around, falls in holes, and occasionally wanders off. A second wombat and a family of pandas share the yard with you.
 
 Play it live at: https://phred.boppers.net/harrys-burrow-3d/
 
@@ -20,7 +20,7 @@ The 3D models are about 3 MB together. If you start before they have arrived, yo
 
 1. Press `Q` to sniff out the nearest item on the BopList. A marker shows through the dirt, and the hint at the bottom of the screen says which keys lead there, such as `3×D · 2×W · 4×K (down)`.
 2. Dig your way to it and pick it up with `Space`.
-3. Carry it back to Harry. Walking up next to him hands it over.
+3. Drag it back to Harry. Walking up next to him hands it over, and he keeps it in his hand until you bring him the next thing.
 4. Deliver everything on the list to finish the level. Harry does a little dance, and the next level begins. There are six levels.
 
 If thieves get away with something Harry still needs, the level is lost and you can retry it with the score you started it with.
@@ -65,16 +65,18 @@ When the wombat is underground, everything above it turns see-through in the ove
 - **Moving**: wombats always go nose first. Yours turns before it sets off and tips onto its nose or its tail to go straight down or up. Its feet leave prints that point the way it went and fade after 5 seconds.
 - **Digging**: press `K` to dig down. Dirt sprays out behind the wombat. Each full block is made of 1/4-size cubes, and digging one throws out 4 small dirt cubes: onto the grass around the hole, or behind you in a tunnel.
 - **Stacking dirt**: with a dirt cube right in front of its nose, `Space` makes the wombat pick it up, and `Space` again puts it down in front of it. Put several in the same spot to stack them; 8 fit, two high.
-- **Climbing**: wombats grip the walls, so you never fall down a shaft and can always climb or dig back up.
-- **Items**: retrieve the objects on Harry's BopList and bring them back to him. He takes only one of each and turns down spares.
+- **Pits**: walk over an open hole and you fall to the bottom of it, on the grass and in tunnels. When you climb or dig down with `K` or `I`, you grip the walls, so you can always climb or dig back up.
+- **Items**: retrieve the objects on Harry's BopList and bring them back to him. Your wombat holds a thing by its cord and drags it along behind. Harry takes only one of each, and only while he is around. The clipboard in his hand shows the same list as the screen, with a tick at everything he has.
 - **Pouch**: wombats can stash one item in their pouch, so you can carry two items at once.
 - **Pushing**: hold `Shift` + direction to push a chain of up to 6 rocks, dirt cubes, or found items. Boulders and poop walls stop the chain.
-- **Harry**: he gets bored and walks around, but also picks his own projects — building towers, building ramps, chasing the AI wombat, or just wandering. He is not very aware and can fall into holes, and he can't get out by himself: the marker and hint lead you to him, and bumping into him boosts him back up. Fill in your holes, or wall them off with dirt cubes, to keep him safe.
-- **Filling holes**: drop or push a dirt cube into a dug surface hole to patch it.
-- **Thieves**: from level 2 on, Harry sometimes leaves the yard and animals come for whatever you have dug up and left lying around. Get right next to a thief to chase it off (+25 points). They flee when Harry comes back, so press `R` to call him, or slow them down with poop walls.
+- **Harry**: he gets bored and walks around, but also picks his own projects — building towers, building ramps, chasing the AI wombat, or just wandering. He is not very aware and can fall into holes, and he can't get out by himself: the marker and hint lead you to him, and bumping into him boosts him back up. Fill in your holes to keep him safe.
+- **Filling holes**: drop or push a dirt cube into a dug surface hole to patch it. The pandas do it too.
+- **Pandas**: two pandas live in the yard. They stroll about, rest, sit down to eat bamboo, and push loose dirt cubes back into open holes. If they close one while you are underground, dig your way up with `I`. The first time in a level that the two bump into each other, they have a baby.
+- **Bamboo**: a few plants grow in every yard, and the pandas plant more. Neither wombat can dig up a grass block with bamboo on it, but you can tunnel underneath. A plant that has been eaten grows back.
+- **Thieves**: from level 2 on, Harry sometimes leaves the yard. Then the pandas are tempted, and kangaroos, emus, and Tasmanian devils come in from outside for whatever you have dug up and left lying around. Get right next to a thief to make it drop its loot (+25 points). They give up when Harry comes back, so press `R` to call him, or slow them down with poop walls.
 - **Trees**: some items are caught in trees. Stand near the trunk and press `Space` to shake them loose.
 - **Rocks, boulders, and poop**: they all fall when you dig out everything underneath them. Boulders are 2×2 and cannot be pushed.
-- **AI wombat**: a second autonomous wombat roams the map collecting rocks and occasionally dropping blue poop walls that only it can move.
+- **AI wombat**: a second wombat roams the yard on its own. It collects rocks that you have brought up, drops blue poop walls that nobody can move, and shoves yours around. When it gets bored it builds little pyramids out of dirt, or walls Harry in. Walk into a wall or a pyramid to knock it down.
 
 ## Deployment
 
@@ -93,7 +95,7 @@ No build step is required.
 - Single-file HTML/CSS/JS using Three.js loaded from a CDN.
 - No external build tools or bundlers.
 - Models: the game loads `models/harry.glb`, `models/tree.glb`, and `models/wombat.glb`. They are small versions of the full-size originals in `models/harry/`, `models/tree/`, and `models/wombat/` (112 MB), which the game itself does not use. Harry and the wombat have joints, so the game can make them walk.
-- Rocks, dirt cubes, items, boulders, and poop walls are procedural.
+- Everything else is made in code: Harry's things, the pandas and the other animals, bamboo, rocks, boulders, and dirt.
 - All sounds are synthesized in the browser.
 
 ### Remaking the small models
