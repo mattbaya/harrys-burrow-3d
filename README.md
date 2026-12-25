@@ -23,7 +23,7 @@ The 3D models are about 3 MB together. If you start before they have arrived, yo
 3. Drag it back to Harry. Walking up next to him hands it over, and he keeps it in his hand until you bring him the next thing.
 4. Deliver everything on the list to finish the level. Harry does a little dance, and the next level begins. There are six levels.
 
-If thieves get away with something Harry still needs, the level is lost and you can retry it with the score you started it with.
+If a thief gets out of the yard with something Harry still needs, and there is no other one left, the level is lost. You can retry it with the score you started it with.
 
 ## Controls
 
@@ -64,7 +64,7 @@ When the wombat is underground, everything above it turns see-through in the ove
 - **Grass layer**: the wombat and Harry start on the grass and can walk around without digging.
 - **Moving**: wombats always go nose first. Yours turns before it sets off and tips onto its nose or its tail to go straight down or up. Its feet leave prints that point the way it went and fade after 5 seconds.
 - **Digging**: press `K` to dig down. Dirt sprays out behind the wombat. Each full block is made of 1/4-size cubes, and digging one throws out 4 small dirt cubes: onto the grass around the hole, or behind you in a tunnel.
-- **Stacking dirt**: with a dirt cube right in front of its nose, `Space` makes the wombat pick it up, and `Space` again puts it down in front of it. Put several in the same spot to stack them; 8 fit, two high.
+- **Stacking dirt**: with a dirt cube right in front of its nose, `Space` makes the wombat pick it up, and `Space` again puts it down in front of it, or at its own feet where there is no room. Put several in the same spot to stack them; 8 fit, two high.
 - **Pits**: walk over an open hole and you fall to the bottom of it, on the grass and in tunnels. When you climb or dig down with `K` or `I`, you grip the walls, so you can always climb or dig back up.
 - **Items**: retrieve the objects on Harry's BopList and bring them back to him. Your wombat holds a thing by its cord and drags it along behind. Harry takes only one of each, and only while he is around. The clipboard in his hand shows the same list as the screen, with a tick at everything he has.
 - **Pouch**: wombats can stash one item in their pouch, so you can carry two items at once.
@@ -75,8 +75,8 @@ When the wombat is underground, everything above it turns see-through in the ove
 - **Bamboo**: a few plants grow in every yard, and the pandas plant more. Neither wombat can dig up a grass block with bamboo on it, but you can tunnel underneath. A plant that has been eaten grows back.
 - **Thieves**: from level 2 on, Harry sometimes leaves the yard. Then the pandas are tempted, and kangaroos, emus, and Tasmanian devils come in from outside for whatever you have dug up and left lying around. Get right next to a thief to make it drop its loot (+25 points). They give up when Harry comes back, so press `R` to call him, or slow them down with poop walls.
 - **Trees**: some items are caught in trees. Stand near the trunk and press `Space` to shake them loose.
-- **Rocks, boulders, and poop**: they all fall when you dig out everything underneath them. Boulders are 2×2 and cannot be pushed.
-- **AI wombat**: a second wombat roams the yard on its own. It collects rocks that you have brought up, drops blue poop walls that nobody can move, and shoves yours around. When it gets bored it builds little pyramids out of dirt, or walls Harry in. Walk into a wall or a pyramid to knock it down.
+- **Rocks, boulders, and poop**: they all fall when you dig out everything underneath them, and rocks and boulders squash poop that they land on. Boulders are 2×2 and cannot be pushed.
+- **AI wombat**: a second wombat roams the yard on its own. It carries rocks that you have brought up to its corner of the yard, drops blue poop walls that nobody can move, and shoves yours around. When it gets bored it builds little pyramids out of dirt, or walls Harry in. Walk into a wall or a pyramid to knock it down. If you leave Harry walled in, he has enough of it after a while and kicks the wall down himself.
 
 ## Deployment
 

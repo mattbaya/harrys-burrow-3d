@@ -403,7 +403,7 @@ function itemAt(c, r, l) {
   return items.find(i => isLoose(i) && Math.round(i.c) === c && Math.round(i.r) === r && Math.round(i.l) === l);
 }
 function harryAt(c, r, l) {
-  return Math.round(harry.c) === c && Math.round(harry.r) === r && harry.l === l;
+  return harry.group.visible && Math.round(harry.c) === c && Math.round(harry.r) === r && harry.l === l; // when he is away he is in nobody's way
 }
 function poopIn(c, r, l) { return poopWalls.filter(w => w.c === c && w.r === r && w.l === l); }
 function withArticle(name) { return /s$|'s /.test(name) ? name : (/^[aeiou]/i.test(name) ? 'an ' : 'a ') + name; } // an Old Computer, a CD, Banjos
@@ -436,7 +436,8 @@ function getFloorY(c, r, l) {
   // solid (grass), otherwise on the cell's own floor
   if (solidAt(c, r, l) || l === SURFACE && tileAt(c, r, l) === BEDROCK) return worldY(l) + BLOCK / 2;
   const rock = rockUnder(c, r, l);
-  return rock ? getFloorY(c, r, l + 1) + 2 * rock.halfHeight : worldY(l) - BLOCK / 2;
+  if (rock) return getFloorY(c, r, l + 1) + 2 * rock.halfHeight;
+  return worldY(l) - BLOCK / 2 + (!solidAt(c, r, l + 1) && boulderOccupies(c, r, l + 1) ? 0.45 : 0); // a boulder bulges up a little
 }
 function hasFooting(c, r, l) {
   // Is there anything to stand on under this cell?
@@ -479,7 +480,7 @@ function canPlaceDirtCube(c, r, l) {
   const t = tileAt(c, r, l);
   if (t === BEDROCK) return false;
   if (t === DIRT && l > SURFACE) return false;
-  if (boulderOccupies(c, r, l)) return false;
+  if (boulderOccupies(c, r, l) || treeAt(c, r, l)) return false;
   if (rockAt(c, r, l)) return false;
   if (cubesIn(c, r, l) >= CUBES_PER_CELL || l === SURFACE && builtAt(c, r)) return false;
   if (poopWalls.some(w => w.c === c && w.r === r && w.l === l)) return false;
@@ -494,7 +495,8 @@ function canPushObjectTo(c, r, l) {
   if (t === DIRT && l > SURFACE) return false;
   if (boulderOccupies(c, r, l) || treeAt(c, r, l)) return false;
   if (rockAt(c, r, l)) return false;
-  if (itemAt(c, r, l) || l === SURFACE && itemAt(c, r, SKY)) return false;
+  if (itemAt(c, r, l) || harryAt(c, r, l) || wombatAt(c, r, l)) return false;
+  if (l === SURFACE && solidAt(c, r, l) && (itemAt(c, r, SKY) || harryAt(c, r, SKY) || wombatAt(c, r, SKY))) return false; // on the grass there
   if (poopWalls.some(w => w.c === c && w.r === r && w.l === l)) return false;
   return true;
 }
@@ -772,7 +774,7 @@ function updateCamera() {
     showLoadToWombat();
     for (const { mesh } of items.filter(isLoose)) {
       const p = mesh.worldToLocal(camera.position.clone()), [wide, high, long] = mesh.userData.size;
-      if (Math.abs(p.x) < wide / 2 + 0.2 && Math.abs(p.y - high / 2) < high / 2 + 0.2 && Math.abs(p.z) < long / 2 + 0.2) mesh.visible = false; // updateView() shows it again
+      if (Math.abs(p.x) < wide / 2 + 0.15 && Math.abs(p.y - high / 2) < high / 2 + 0.15 && Math.abs(p.z) < long / 2 + 0.15) mesh.visible = false; // updateView() shows it again
     }
   }
   const fov = view === 'first' ? 75 : view === 'third' ? 62 : 55;
@@ -1130,13 +1132,23 @@ function createWombatMesh(color, size) {
   return group;
 }
 
+function discard(mesh) {
+  // Takes a thing out of the game for good. Its shapes and joints have to be given back by hand, or the memory fills up level after level.
+  // (One that others still use is no loss: it is loaded again with the next picture. Every dirt cube has the same one.)
+  if (!mesh) return;
+  if (mesh.parent) mesh.parent.remove(mesh);
+  mesh.traverse(o => {
+    if (o.geometry && o.geometry !== cubeGeo) o.geometry.dispose();
+    if (o.skeleton) o.skeleton.dispose();
+  });
+}
 function setWombatMesh(mesh) {
   if (!scene) return;
   if (wombat.mesh) {
     // The real model can arrive while the stand-in is already being played
     mesh.position.copy(wombat.mesh.position);
     mesh.rotation.copy(wombat.mesh.rotation);
-    scene.remove(wombat.mesh);
+    discard(wombat.mesh);
   }
   wombat.mesh = mesh;
   scene.add(wombat.mesh);
@@ -1147,7 +1159,7 @@ function setAIWombatMesh(mesh) {
   if (!scene) return;
   const oldPos = aiWombat.mesh ? aiWombat.mesh.position.clone() : null;
   const oldRot = aiWombat.mesh ? aiWombat.mesh.rotation.clone() : null;
-  if (aiWombat.mesh) scene.remove(aiWombat.mesh);
+  discard(aiWombat.mesh);
   aiWombat.mesh = mesh;
   if (oldPos) aiWombat.mesh.position.copy(oldPos);
   if (oldRot) aiWombat.mesh.rotation.copy(oldRot);
@@ -3147,6 +3159,7 @@ function createBoulderMesh() {
   const geo = new THREE.DodecahedronGeometry(BLOCK * 0.7, 1);
   const mat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.75, metalness: 0.1 });
   const mesh = new THREE.Mesh(geo, mat);
+  mesh.scale.set(1.4, 1, 1.4); // it fills its 2x2 cells
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -3323,18 +3336,18 @@ async function initLevel(idx) {
   }
 
   // Cleanup old dynamic objects
-  rocks.forEach(e => scene.remove(e.mesh));
+  rocks.forEach(e => discard(e.mesh));
   rocks = [];
-  items.forEach(i => { if (i.mesh.parent) i.mesh.parent.remove(i.mesh); }); // also out of a thief's mouth
+  items.forEach(i => discard(i.mesh)); // also out of a thief's mouth
   items = [];
   dirtCubes.forEach(c => scene.remove(c.mesh));
   dirtCubes = [];
   builtCells.clear();
-  poopWalls.forEach(w => scene.remove(w.mesh));
+  poopWalls.forEach(w => discard(w.mesh));
   poopWalls = [];
-  trees.forEach(t => scene.remove(t.mesh));
+  trees.forEach(t => discard(t.mesh));
   trees = [];
-  boulders.forEach(b => scene.remove(b.mesh));
+  boulders.forEach(b => discard(b.mesh));
   boulders = [];
   clearPandas();
   clods = [];
@@ -3462,7 +3475,7 @@ async function initLevel(idx) {
       attempts++;
     } while ((
       !canPlaceBoulder(c, r, l) ||
-      (c >= sc-1 && c <= sc+2 && r >= sr-1 && r <= sr+2) ||
+      (c >= sc-2 && c <= sc+2 && r >= sr-1 && r <= sr+2) || // the shaft, and where the wombat starts
       items.some(it => !it.inTree && it.l === l && ((it.c === c || it.c === c+1) && (it.r === r || it.r === r+1)))
     ) && attempts < 200);
     if (attempts < 200) {
@@ -3483,7 +3496,7 @@ async function initLevel(idx) {
         const cc = c + dc, rr = r + dr;
         if (cc < 0 || cc >= COLS || rr < 0 || rr >= ROWS) return false;
         if (tileAt(cc, rr, l) === BEDROCK) return false;
-        if (rockAt(cc, rr, l)) return false;
+        if (rockAt(cc, rr, l) || treeAt(cc, rr, l) || boulderOccupies(cc, rr, l)) return false;
         if (dirtCubeAt(cc, rr, l)) return false;
       }
     }
@@ -3496,7 +3509,7 @@ async function initLevel(idx) {
   if (!harry.group) harry.group = makeHarry(); // one Harry for all levels
   writeBoplist();
   harry.group.visible = true;
-  Object.assign(harry, randomOpenGround());
+  Object.assign(harry, randomOpenGround({ c: sc - 1, r: sr })); // that is where the wombat starts
   harry.safeTimer = 20;
   harry.l = SKY;
   harry.fallen = false;
@@ -3516,7 +3529,7 @@ async function initLevel(idx) {
   harry.rampStartC = null; harry.rampStartR = null;
   harry.walking = false;
   harry.pace = HARRY_PACE;
-  harry.fallSpeed = harry.effort = harry.armsUp = harry.dance = 0;
+  harry.fallSpeed = harry.effort = harry.armsUp = harry.dance = harry.shut = 0;
 
   // Wombat starts on the grass beside the shaft, not hanging over it
   wombat.c = sc - 1;
@@ -3541,31 +3554,25 @@ async function initLevel(idx) {
   wombat.pitch = 0;
 
   // AI Wombat
-  if (aiWombat.mesh) scene.remove(aiWombat.mesh, ...aiWombat.load.map(q => q.mesh));
+  if (aiWombat.mesh) [aiWombat, ...aiWombat.load].forEach(q => discard(q.mesh));
   aiWombat = {
-    ...randomOpenGround(),
+    ...randomOpenGround(wombat, harry),
     l: SKY,
     facing: 0,
     grip: true, // it never falls: it goes round pits, and hangs on if one opens under it
     mesh: createWombatMesh(AI_WOMBAT_COLOR, 0.9),
     state: 'idle',
-    timer: 0,
     thinkTimer: 0,
-    carrying: null,
-    targetC: 0,
-    targetR: 0,
-    dropC: 0,
-    dropR: 0,
+    rock: null, // the one that it is fetching, or has on its back
+    drop: null, // and where to
     targetHole: null,
     mischiefSteps: 0,
     boredom: 4,
     build: null, // what it is building: { kind, c, r, slots }
-    load: []     // the dirt cubes on its back
+    load: []     // what it has on its back: dirt cubes, or that rock
   };
   aiWombat.mesh.position.set(worldX(aiWombat.c), getFloorY(aiWombat.c, aiWombat.r, aiWombat.l), worldZ(aiWombat.r));
   scene.add(aiWombat.mesh);
-  aiWombat.dropC = COLS - 2;
-  aiWombat.dropR = ROWS - 2;
 
   // Thieves cleanup (will be spawned when Harry leaves)
   thieves.forEach(t => scene.remove(t.mesh));
@@ -3765,13 +3772,9 @@ function pickupCube() {
 function dropCube() {
   if (!carriedCube) return;
   const fd = FACING_DIRS[wombat.facing];
-  const c = wombat.c + fd.c;
-  const r = wombat.r + fd.r;
+  let c = wombat.c + fd.c, r = wombat.r + fd.r;
   const l = Math.max(wombat.l, SURFACE);
-  if (!canPlaceDirtCube(c, r, l)) {
-    showMessage('No room to drop cube here');
-    return;
-  }
+  if (!canPlaceDirtCube(c, r, l)) { c = wombat.c; r = wombat.r; } // no room there, as in a shaft: at its own feet
   carriedCube.c = c; carriedCube.r = r; carriedCube.l = l;
   Object.assign(carriedCube, { placed: false, slot: null }); // no longer part of a pyramid
   carriedCube.mesh.scale.setScalar(1);
@@ -3807,7 +3810,7 @@ function pushObject(dc, dr, dl) {
       sfx('hit');
       return;
     }
-    if (harryAt(cc, rr, ll)) {
+    if (harryAt(cc, rr, ll) || ll === SURFACE && harryAt(cc, rr, SKY)) {
       showMessage('Harry is in the way');
       sfx('hit');
       return;
@@ -3923,10 +3926,11 @@ function nearestOpenGround(c, r, fits = isOpenGround) {
   }
   return best;
 }
-function randomOpenGround() {
+function randomOpenGround(...others) {
+  // Not in the same cell as one of the others, or right beside it
   for (let i = 0; i < 300; i++) {
     const c = randInt(1, COLS - 2), r = randInt(1, ROWS - 2);
-    if (isOpenGround(c, r)) return { c, r };
+    if (isOpenGround(c, r) && others.every(o => aiDistance(o, { c, r }) > 1)) return { c, r };
   }
   return nearestOpenGround(1, 1) || { c: 1, r: 1 };
 }
@@ -4079,9 +4083,12 @@ function walkYourWombat() {
   if (wombat.moving) return;
   if (wombat.fallSpeed) {
     wombat.fallSpeed = 0;
-    queuedMove = null; heldMoves = []; // a held key was meant for the walk, not for the bottom of a pit
+    // A key for the walk was not meant for the bottom of a pit, but one for climbing out was
+    if (queuedMove && queuedMove.move) queuedMove = null;
+    heldMoves = heldMoves.filter(h => !h.move);
     sfx('hit');
     spawnParticles(wombat.c, wombat.r, wombat.l, 0x8f6b45, 10);
+    squash((c, r, l) => c === wombat.c && r === wombat.r && l === wombat.l && poopIn(c, r, l).length); // it has landed in some
     showMessage('Your wombat fell in! Press I to climb out');
   } else if (!wombat.grip && !hasFooting(wombat.c, wombat.r, wombat.l)) {
     while (!hasFooting(wombat.c, wombat.r, wombat.l)) wombat.l++;
@@ -4193,7 +4200,7 @@ function togglePickup() {
 
 function togglePouch() {
   const fd = FACING_DIRS[wombat.facing];
-  const frontItem = itemAt(wombat.c, wombat.r, wombat.l) || itemAt(wombat.c + fd.c, wombat.r + fd.r, wombat.l);
+  const frontItem = [itemAt(wombat.c, wombat.r, wombat.l), itemAt(wombat.c + fd.c, wombat.r + fd.r, wombat.l)].find(i => i && i.found); // not one that is still buried
 
   // Stash a thing that lies here, or in front of you
   if (frontItem && frontItem.found && !frontItem.inPouch && !pouchItem && !carriedItem) {
@@ -4347,6 +4354,7 @@ function celebrate(dt) {
   walkYourWombat();
   carryLoad();
   walkWombat(aiWombat, 0.15);
+  carryAILoad();
   if (harry.walking) walkHarry(); else danceHarry();
   updateParticles(dt);
   updatePrints();
@@ -4381,6 +4389,17 @@ function putOnBack(w, mesh, x, up, z) {
   const { pivot, height, size } = w.mesh.userData;
   pivot.updateWorldMatrix(true, false);
   mesh.position.set(x, height - WOMBAT_MIDDLE * size + up, z).applyMatrix4(pivot.matrixWorld);
+}
+function carryAILoad() {
+  // On the AI wombat's back: up to four dirt cubes to build with, or one rock that it is tidying away
+  aiWombat.load.forEach((q, i) => {
+    const before = q.mesh.position.clone(), rock = q === aiWombat.rock;
+    if (rock) putOnBack(aiWombat, q.mesh, 0, q.halfHeight - 0.2, 0);
+    else putOnBack(aiWombat, q.mesh, (i % 2 - 0.5) * CUBE, CUBE / 2, (Math.floor(i / 2) - 0.5) * CUBE);
+    q.lifted = Math.min(1, (q.lifted || 0) + 0.08);
+    q.mesh.position.lerpVectors(before, q.mesh.position.clone(), q.lifted); // up it goes, and then it stays put
+    if (!rock) q.mesh.quaternion.copy(aiWombat.mesh.quaternion);
+  });
 }
 function carryLoad() {
   if (!carriedItem) drag = null;
@@ -4866,6 +4885,8 @@ function updateHarry(dt) {
     return;
   }
 
+  harry.shut = harry.state === 'present' && harryWalledIn() && !beingWalledIn() ? harry.shut + dt : 0;
+  if (harry.shut > 40 && kickWallsDown()) showMessage('Harry has had enough, and kicked the wall down');
   if (harry.state === 'present') {
     harry.moveTimer--;
     if (harry.moveTimer <= 0 && !harry.walking && !beingWalledIn()) {
@@ -4880,11 +4901,10 @@ function updateHarry(dt) {
   if (harry.timer <= 0) {
     switch (harry.state) {
       case 'present': {
-        const wall = harryWalledIn() && FACING_DIRS.find(d => builtAt(harry.c + d.c, harry.r + d.r));
-        if (wall) knockDown(harry.c + wall.c, harry.r + wall.r); // he has had enough
+        const kicked = harryWalledIn() && kickWallsDown();
         harry.state = 'leaving';
         harry.timer = 2;
-        showMessage(wall ? 'Harry kicked the wall down and wandered off...' : 'Harry wandered off...');
+        showMessage(kicked ? 'Harry kicked the wall down and wandered off...' : 'Harry wandered off...');
         break;
       }
       case 'leaving':
@@ -4904,6 +4924,14 @@ function updateHarry(dt) {
         break;
     }
   }
+}
+
+function kickWallsDown() {
+  // On every side, so that no ruins are left standing
+  const walls = FACING_DIRS.filter(d => builtAt(harry.c + d.c, harry.r + d.r));
+  walls.forEach(d => knockDown(harry.c + d.c, harry.r + d.r));
+  harry.shut = 0;
+  return walls.length > 0;
 }
 
 function getHarryStatusText() {
@@ -5068,6 +5096,7 @@ function dropLoot(t) {
 }
 function dismissThief(t, gone = !pandas.includes(t)) {
   thieves = thieves.filter(x => x !== t);
+  if (t.prowling) dropJob(t);
   t.prowling = false;
   t.away = gone;
   if (gone) scene.remove(t.mesh);
@@ -5091,12 +5120,12 @@ function updateThieves(dt) {
         sfx('hit');
         continue;
       }
-      walkAnimal(t);
       const outside = t.c < 0 || t.c >= COLS;
-      if (!outside && !(resident ? isOpenGround(t.c, t.r) : canThiefStand(t.c, t.r))) { leapToSafety(t, open); continue; }
+      if (!outside && !(resident ? isOpenGround(t.c, t.r) : canThiefStand(t.c, t.r))) leapToSafety(t, open);
+      walkAnimal(t);
       if (outside && t.holding && !t.walking) {
         showMessage((t.type === 'emu' ? 'An ' : 'A ') + t.type + ' got away with ' + ITEM_CATALOG[t.holding.type].name + '!');
-        t.holding.mesh.parent.remove(t.holding.mesh);
+        discard(t.holding.mesh);
         t.holding = null;
         dismissThief(t, true); // a panda comes back when Harry does
         sfx('steal');
@@ -5115,8 +5144,8 @@ function updateThieves(dt) {
     } else {
       way = wayTo(t, items.filter(i => isLoose(i) && i.found && i.l <= SURFACE), open);
       if (resident) {
-        // A panda looks round now and then, and leaves whatever it is doing when it could get at something
-        if (way && !t.prowling) dropJob(t);
+        // A panda looks round now and then, and leaves whatever it is doing when it could get at something, or no longer can
+        if (t.prowling !== !!way) dropJob(t);
         t.prowling = !!way;
         t.timer = way ? 0 : 0.5;
         if (!way || t.walking) continue;
@@ -5141,7 +5170,7 @@ function updateThieves(dt) {
     const c = t.c + step[0], r = t.r + step[1], wall = poopWalls.find(w => w.c === c && w.r === r && w.l === SURFACE);
     if (wall) {
       if (--wall.hp <= 0) {
-        scene.remove(wall.mesh);
+        discard(wall.mesh);
         poopWalls = poopWalls.filter(w => w !== wall);
       }
       sfx('hit');
@@ -5244,11 +5273,11 @@ function updatePandas(dt) {
     if (p.away || p.prowling) continue; // updateThieves() sees to it
     p.fed -= dt;
     p.sown -= dt;
+    if (!isOpenGround(p.c, p.r)) { dropJob(p); leapToSafety(p, (c, r) => pandaMay(p, c, r)); }
     walkAnimal(p);
     if (p.job && p.job.cube) keepPushing(p);
-    if (!isOpenGround(p.c, p.r)) { dropJob(p); leapToSafety(p, (c, r) => pandaMay(p, c, r)); }
-    else if (p.walking) continue;
-    else if (someoneAt(p.c, p.r, p)) stepAside(p);
+    if (p.walking) continue;
+    if (someoneAt(p.c, p.r, p)) stepAside(p);
     else if (p.wait > 0) p.wait -= dt;
     else if (p.baby) tagAlong(p, dt);
     else if (meetWait <= 0 && b && !baby && !a.away && !b.away) seek(p, p === a ? b : a);
@@ -5294,7 +5323,12 @@ function stepAside(p) {
 // lean: how far it moves towards that. sit, eat, dig: how it goes about it, for time seconds. work(share still to do), done()
 function startJob(p, job) {
   dropJob(p);
-  if (job) p.job = { tries: 0, ...job }; else p.wait = 1;
+  if (job) p.job = { tries: 0, ...job };
+  else { // nowhere to go: is it on a pillar, with holes all round?
+    p.wait = 1;
+    const land = nearestOpenGround(p.c, p.r, (c, r) => !(c === p.c && r === p.r) && pandaMay(p, c, r));
+    if (land && !cellsNear(p).length) leapAcross(p, land);
+  }
 }
 function dropJob(p) {
   if (p.job && p.job.cube) {
@@ -5426,7 +5460,8 @@ function pushOn(p) {
   const { job } = p, { cube, way, at } = job, now = way[at];
   job.d = null; // it has done the push before this one
   if (!now) {
-    // Over the rim it goes, and that closes the hole
+    // Over the rim it goes, and that closes the hole, unless somebody has got in there by now
+    if (!mayFill(p, cube.c, cube.r)) { dropJob(p); p.wait = 1; return; }
     p.digging = 0;
     job.drop = (job.drop || 0) + GRAVITY;
     cube.mesh.position.y -= job.drop;
@@ -5481,10 +5516,25 @@ function seek(p, other) {
   if (goTo(p, { c: other.c, r: other.r, pace: 1.9 })) return;
   // No way there? Then it goes straight through whatever the AI wombat has built
   const step = stepRoundObstacles(p, other.c, other.r, (c, r) => pandaMay(p, c, r) || builtAt(c, r));
-  if (!step) { meetWait = 6; return; } // not even so: another time
+  if (!step) { // not even so: over a hole, or else another time
+    if (!leapAcross(p, other)) meetWait = 6;
+    return;
+  }
   const c = p.c + step[0], r = p.r + step[1];
   p.wait = 0.5;
   if (builtAt(c, r)) knockDown(c, r); else if (pandaMay(p, c, r)) sendAnimal(p, c, r, 1.9);
+}
+function leapAcross(p, goal) {
+  // Over the holes that lie between it and that place, if they are not too wide. Up to the edge it walks
+  const over = (c, r) => pandaMay(p, c, r) || !solidAt(c, r, SURFACE) && isPassable(c, r, SKY);
+  let at = p, wide = 0;
+  do {
+    const step = stepRoundObstacles(at, goal.c, goal.r, over);
+    if (!step || ++wide > 3) return false;
+    at = { c: at.c + step[0], r: at.r + step[1] };
+  } while (!pandaMay(p, at.c, at.r));
+  if (wide > 1) leapTo(p, at, 1.2); else sendAnimal(p, at.c, at.r, 1.9);
+  return true;
 }
 function bump(a, b) {
   const c = (a.c + b.c) / 2, r = (a.r + b.r) / 2 + 0.1, spot = nearestOpenGround(c, r, (c, r) => pandaMay(null, c, r)); // rather in front of them than behind
@@ -5566,13 +5616,23 @@ function stepRoundObstacles(from, tc, tr, open) {
 }
 
 function checkGameOver() {
-  // Lost as soon as something on the list can no longer be delivered
-  const lost = boplist.find(b => !b.done && !items.some(i => i.type === b.type && !i.stolen && !i.delivered));
+  // Lost as soon as something on the list can no longer be delivered. What a thief has in its mouth can still be won back
+  const lost = boplist.find(b => !b.done && !items.some(i => i.type === b.type && !i.delivered && (!i.stolen || thieves.some(t => t.holding === i))));
   if (lost) {
     state = 'gameover';
     sfx('lose');
     showOverlay('The animals got away with it!', 'Gone for good: ' + ITEM_CATALOG[lost.type].name + '. And Harry still needs that. Try this level again?', 'Retry Level');
   }
+}
+
+function squash(under) {
+  // Dirt and poop that a rock or a boulder has come down on
+  const flat = [...dirtCubes, ...poopWalls].filter(o => under(o.c, o.r, o.l));
+  if (!flat.length) return;
+  dirtCubes = dirtCubes.filter(o => !flat.includes(o));
+  poopWalls = poopWalls.filter(o => !flat.includes(o));
+  for (const { mesh } of flat) discard(mesh);
+  spawnParticles(flat[0].c, flat[0].r, flat[0].l, 0x8f6b45, 8);
 }
 
 // Loose objects: everything rests on solid ground, a rock or a boulder, and falls
@@ -5593,12 +5653,15 @@ function updatePhysics() {
     for (const o of [...rocks, ...poopWalls]) {
       // Wombats and Harrys are strong enough to hold these up until they step away
       while (!isSupported(o) && !occupiedByCharacter(o.c, o.r, o.l + 1)) o.l++;
+      if (o.l === SKY && solidAt(o.c, o.r, SURFACE)) o.l = SURFACE; // pushed up from below: things on the grass live in the surface layer
     }
     for (const b of boulders) {
       const held = () => b.l >= BEDROCK_LAYER - 1 || b.cells.some(([c, r]) =>
         solidAt(c, r, b.l + 1) || rockAt(c, r, b.l + 1) || itemAt(c, r, b.l + 1) || boulderOccupies(c, r, b.l + 1) || occupiedByCharacter(c, r, b.l + 1));
       while (!held()) b.l++;
+      squash((c, r, l) => l === b.l && b.cells.some(cell => cell[0] === c && cell[1] === r));
     }
+    squash((c, r, l) => poopIn(c, r, l).length && rockAt(c, r, l));
     for (const item of items) {
       if (!isLoose(item)) continue;
       if (!solidAt(item.c, item.r, item.l) && rockAt(item.c, item.r, item.l)) item.l--; // a rock fell on it: put it on top, or nobody could get at it
@@ -5609,7 +5672,8 @@ function updatePhysics() {
     layoutCubes();
     for (const key of builtCells) {
       const c = key % COLS, r = Math.floor(key / COLS);
-      if (wombat.c === c && wombat.r === r && wombat.l <= SURFACE || rockAt(c, r, SURFACE)) knockDown(c, r);
+      const loose = dirtCubes.some(q => !q.slot && q.c === c && q.r === r && q.l === SURFACE); // shoved into it
+      if (wombat.c === c && wombat.r === r && wombat.l <= SURFACE || rockAt(c, r, SURFACE) || loose) knockDown(c, r);
     }
     settleHarry();
   }
@@ -5652,6 +5716,7 @@ function layoutCubes() {
   for (const q of dirtCubes) {
     if (q.pusher) continue; // a panda has it
     while (!isSupported(q) || rockUnder(q.c, q.r, q.l)) q.l++; // cubes don't stay on a rock, they slip down beside it
+    if (q.l === SKY && solidAt(q.c, q.r, SURFACE)) q.l = SURFACE;
     if (q.slot && !(q.slot.c === q.c && q.slot.r === q.r && q.l === SURFACE && solidAt(q.c, q.r, SURFACE))) { q.slot = null; q.placed = false; } // taken away, or the ground went
     if (q.slot) {
       builtCells.add(q.r * COLS + q.c);
@@ -5795,7 +5860,7 @@ function freeForBuilding(c, r) {
 }
 function planBuild() {
   // Harry can only be trapped where every side of him is either blocked already or free for a wall
-  if (Math.random() < 0.5 && harry.state === 'present' && !harry.fallen && !(harry.safeTimer > 0) && !harryWalledIn()) {
+  if (Math.random() < 0.5 && harry.state === 'present' && !harry.fallen && !(harry.safeTimer > 0) && !harryWalledIn() && !someoneAt(harry.c, harry.r, harry)) {
     const sides = FACING_DIRS.map(d => ({ c: harry.c + d.c, r: harry.r + d.r, d })).filter(s => canHarryEnter(s.c, s.r, SKY));
     if (sides.every(s => freeForBuilding(s.c, s.r))) return { kind: 'wall', c: harry.c, r: harry.r, slots: sides.flatMap(s => wallSlots(s.c, s.r, s.d)) };
   }
@@ -5803,7 +5868,8 @@ function planBuild() {
   if (pyramids.size >= MAX_PYRAMIDS) return null;
   for (let i = 0; i < 30; i++) {
     const c = aiWombat.c + randInt(-5, 5), r = aiWombat.r + randInt(-5, 5);
-    if (freeForBuilding(c, r) && Math.max(Math.abs(c - harry.c), Math.abs(r - harry.r)) > 1 && !(c === aiWombat.c && r === aiWombat.r)) return { kind: 'pyramid', c, r, slots: pyramidSlots(c, r) };
+    if (!freeForBuilding(c, r) || trees.some(t => Math.hypot(c - t.c, r - t.r) <= t.radius)) continue; // under a tree nobody would see it
+    if (Math.max(Math.abs(c - harry.c), Math.abs(r - harry.r)) > 1 && !(c === aiWombat.c && r === aiWombat.r)) return { kind: 'pyramid', c, r, slots: pyramidSlots(c, r) };
   }
   return null;
 }
@@ -5837,16 +5903,20 @@ function buildOn() {
   if (gone || !solidAt(c, r, SURFACE) || itemAt(c, r, SKY) || itemAt(c, r, SURFACE)) return stopBuilding();
   if (!w.load.length) {
     const need = Math.min(4, next.length);
-    const cube = findSurfaceHoles().length ? null : nearestLooseCube(w.c, w.r, SURFACE, b.kind === 'wall' ? 3 : 7); // the pandas need the loose ones to fill a hole
+    if (!dirtCubes.includes(b.cube) || b.cube.placed || b.cube.pusher || b.cube.l > SURFACE) {
+      // It sticks to the one it has chosen, or it would run to and fro between two. The pandas need the loose ones to fill a hole
+      b.cube = findSurfaceHoles().length ? null : nearestLooseCube(w.c, w.r, SURFACE, b.kind === 'wall' ? 3 : 7);
+    }
+    const { cube } = b;
     if (cube && aiDistance(cube, w) > 1 && aiMoveToward(cube.c, cube.r)) return;
     if (cube && aiDistance(cube, w) <= 1) w.load = dirtCubes.filter(q => q.c === cube.c && q.r === cube.r && q.l === cube.l && !q.placed).slice(0, need);
     else {
       for (let i = 0; i < 5; i++) sprayDirt(w);
       w.load = Array.from({ length: need }, () => ({ mesh: createDirtCube(), halfHeight: CUBE / 2 }));
-      w.load.forEach(q => scene.add(q.mesh));
+      w.load.forEach(q => { scene.add(q.mesh); q.mesh.position.copy(w.mesh.position); });
     }
     dirtCubes = dirtCubes.filter(q => !w.load.includes(q));
-    w.load.forEach(q => { q.target = null; });
+    w.load.forEach(q => { q.target = null; q.lifted = 0; });
     w.thinkTimer = 0.4;
     return;
   }
@@ -5867,10 +5937,7 @@ function updateAIWombat(dt) {
   const { position } = aiWombat.mesh;
   if (!aiWombat.moving && Math.hypot(worldX(aiWombat.c) - position.x, wombatY(aiWombat) - position.y, worldZ(aiWombat.r) - position.z) > BLOCK / 2) startWalk(aiWombat, aiWombat.build ? AI_BUSY_TICKS : AI_MOVE_TICKS);
   walkWombat(aiWombat, 0.15);
-  aiWombat.load.forEach((q, i) => {
-    putOnBack(aiWombat, q.mesh, (i % 2 - 0.5) * CUBE, CUBE / 2, (Math.floor(i / 2) - 0.5) * CUBE);
-    q.mesh.quaternion.copy(aiWombat.mesh.quaternion);
-  });
+  carryAILoad();
 
   // Keep the AI on sky/surface for simplicity
   if (aiWombat.l > SURFACE) aiWombat.l = SURFACE;
@@ -5914,12 +5981,10 @@ function updateAIWombat(dt) {
           break;
         }
       }
-      // Pick a target loose rock on the surface or sky
-      const looseRocks = rocks.filter(r => r.l === SURFACE || r.l === SKY);
-      if (looseRocks.length > 0) {
-        aiWombat.carrying = looseRocks.reduce((best, r) => aiDistance(r, aiWombat) < aiDistance(best, aiWombat) ? r : best, looseRocks[0]);
-        aiWombat.targetC = aiWombat.carrying.c;
-        aiWombat.targetR = aiWombat.carrying.r;
+      // A rock lying about on the grass has to go to its corner, unless this is where it put it down
+      const messy = rocks.filter(o => o.l === SURFACE && solidAt(o.c, o.r, SURFACE) && o.tidied !== o.r * COLS + o.c);
+      if (messy.length) {
+        aiWombat.rock = messy.reduce((best, o) => aiDistance(o, aiWombat) < aiDistance(best, aiWombat) ? o : best);
         aiWombat.state = 'fetch';
       } else {
         // Wander. Fenced in by pits, it climbs through one, clinging to the rim
@@ -6108,36 +6173,31 @@ function updateAIWombat(dt) {
     }
 
     case 'fetch': {
-      if (!aiWombat.carrying || !rocks.includes(aiWombat.carrying)) {
-        aiWombat.carrying = null;
-        aiWombat.state = 'idle';
-        break;
-      }
-      if (aiWombat.c === aiWombat.carrying.c && aiWombat.r === aiWombat.carrying.r) {
-        aiWombat.state = 'deliver';
+      const rock = aiWombat.rock;
+      if (!rocks.includes(rock) || rock.l !== SURFACE) aiWombat.state = 'idle'; // it fell in somewhere
+      else if (aiDistance(rock, aiWombat) > 1) {
+        if (!aiMoveToward(rock.c, rock.r)) { rock.tidied = rock.r * COLS + rock.c; aiWombat.state = 'idle'; } // no way there: never mind that one
       } else {
-        const moved = aiMoveToward(aiWombat.carrying.c, aiWombat.carrying.r);
-        if (!moved) aiWombat.state = 'idle'; // stuck, pick a new target
+        if (aiDistance(rock, aiWombat)) aiWombat.facing = FACING_DIRS.findIndex(d => aiWombat.c + d.c === rock.c && aiWombat.r + d.r === rock.r);
+        rocks = rocks.filter(o => o !== rock);
+        rock.lifted = 0;
+        aiWombat.load = [rock];
+        aiWombat.state = 'deliver';
       }
       break;
     }
 
     case 'deliver': {
-      if (!aiWombat.carrying) {
-        aiWombat.state = 'idle';
-        break;
-      }
-      // Carry the rock visually with the AI
-      aiWombat.carrying.c = aiWombat.c;
-      aiWombat.carrying.r = aiWombat.r;
-      aiWombat.carrying.l = aiWombat.l;
-      if (aiWombat.c === aiWombat.dropC && aiWombat.r === aiWombat.dropR) {
-        aiWombat.carrying = null;
-        aiWombat.state = 'idle';
-      } else {
-        const moved = aiMoveToward(aiWombat.dropC, aiWombat.dropR);
-        if (!moved) aiWombat.state = 'idle'; // stuck, drop and rethink
-      }
+      // To the free cell nearest its corner, or if there is no way, to the one nearest to itself
+      const { rock } = aiWombat, free = (c, r) => freeForBuilding(c, r) && !someoneAt(c, r);
+      if (!aiWombat.drop || !free(aiWombat.drop.c, aiWombat.drop.r)) aiWombat.drop = nearestOpenGround(COLS - 2, ROWS - 2, free);
+      if (aiWombat.drop && aiDistance(aiWombat.drop, aiWombat) > 1 && aiMoveToward(aiWombat.drop.c, aiWombat.drop.r)) break;
+      const spot = aiWombat.drop && aiDistance(aiWombat.drop, aiWombat) <= 1 ? aiWombat.drop : nearestOpenGround(aiWombat.c, aiWombat.r, free);
+      if (!spot) break; // nowhere at all just now
+      const way = FACING_DIRS.findIndex(d => aiWombat.c + d.c === spot.c && aiWombat.r + d.r === spot.r);
+      if (way >= 0) aiWombat.facing = way;
+      rocks.push(Object.assign(rock, { c: spot.c, r: spot.r, l: SURFACE, tidied: spot.r * COLS + spot.c }));
+      Object.assign(aiWombat, { load: [], rock: null, drop: null, state: 'idle' });
       break;
     }
   }
@@ -6222,7 +6282,7 @@ function getAIStatusText() {
     case 'digUnderHarry': return 'Digging under Harry 😈';
     case 'build': return aiWombat.build.kind === 'wall' ? 'Walling Harry in 😈' : 'Building a little pyramid';
     case 'fetch': return 'Fetching a rock';
-    case 'deliver': return 'Dragging a rock somewhere';
+    case 'deliver': return 'Carrying a rock to its corner';
     default: return 'Thinking...';
   }
 }
