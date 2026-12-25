@@ -53,6 +53,7 @@ harrys-burrow-3d/
 - Each time a foot comes down, `leavePrint()` puts a print on the surface under it: floor, wall, or roof. Prints point the way the wombat went and last `PRINT_TICKS`.
 - Move Harry with `sendHarry()`. His cell changes at once; `walkHarry()` turns him, walks him there, and only then lets him fall (`settleHarry()` waits while `harry.walking`). If you push him over a hole, your wombat stops at the edge until he is down. When he is boosted out of a hole he goes up first and across second. On his own errands he goes round everything he would tread on (`harryMoveToward()`).
 - Harry's list and the dirt cube he carries hang on his forearms (`setHarryModel()`, `holdCube()`). `writeBoplist()` paints the list on his clipboard; call it whenever `boplist` changes.
+- With the last thing on his list Harry isn't done yet: `harry.homeward` is set, and `goHome()` walks him to the edge of the yard. `wayHome()` finds the easiest way, and `inHarrysWay()` says what every cell costs him. The first thing on it that he can't pass is `harry.trouble`; the hint, the marker, and the player deal with that. What nobody can move (a tree, a boulder, a building) he squeezes past if there is no other way at all, and if there is no log in the whole yard he finds one, so he always gets out. The pandas plant and reclaim nothing in the meantime. At the edge `finishLevel()` sets `levelcomplete`.
 - `celebrate()` replaces `update()` while `state` is `'levelcomplete'`: everyone finishes their step, `danceHarry()` runs for `DANCE_TICKS`, and then the next level starts.
 - With reduced motion turned on (`calmMotion`), nobody sways or spins, and the dance is a gentle one.
 - All prints are one mesh (`printMesh`) and all flying dirt is one instanced mesh (`clodMesh`), each with a fixed number of slots.
@@ -91,6 +92,9 @@ harrys-burrow-3d/
 
 - Everybody who walks about in the yard goes round poop, things, and bamboo if there is a way round (`avoidable()`), and does not walk into anybody (`someoneAt()`). Harry only looks out for the wombats, but a panda steps aside when somebody comes to where it rests (`stepAside()`). The AI wombat and the pandas find their way with `stepRoundClutter()`, Harry with `harryMoveToward()`, and thieves with `wayTo()`.
 - Pandas and thieves are the same kind of object (`makeAnimal()`), and all of them move with `sendAnimal()` and `walkAnimal()`: they turn first, then walk nose first at an even pace, and their legs go by the ground covered. Never move their mesh directly. `drawAnimals()` poses and fades them once per picture.
+- Pandas swim. `pandaMay()` is where one can go, water included (`swimsAt()`); `pandaStays()` is where one can also stop and do something. Use the second for every place where a job is done.
+- `growth` of a plant is its height in blocks, up to `BAMBOO_TALL`, at `BAMBOO_RATE`. `userData.grow()` draws it: up to `LEAFY` by morphing, and above that on bare poles. `hidesWombat()` makes it bow down in front of the camera.
+- Bamboo logs: `planReclaim()` fetches one (`p.log`), and `planReplant()` plants or eats it.
 - Two pandas live in the yard of every level (`settlePandas()`). What one is up to is its job: `chooseJob()` picks filling a hole, eating, planting, strolling, or resting, and `workOn()` does it.
 - `planFill()` works out backwards from a hole how a loose dirt cube can be pushed in, and `pushOn()` pushes it there cell by cell. They fill one hole at a time, also one with some loose dirt in it, and not the one your wombat needs to get out (`mayFill()`).
 - The first time in a level that the two grown-ups are next to each other, `bump()` brings a baby. If they haven't met by chance after `meetWait`, they go and look for each other (`seek()`), and leap over a trench that is in the way (`leapAcross()`). It looks for a whole way first, along the grass and over holes at most two cells wide; if there is none, they live on as before and look again later. A baby that is cut off from its parents sits down and waits (`tagAlong()`). They walk up to the edge, get up and turn first, and land on clear grass if there is any. The baby leaps after its parent the same way, and a panda that is left on a scrap of grass leaps to a bigger piece (`leaveIsland()`).
@@ -105,15 +109,28 @@ harrys-burrow-3d/
 
 ### Beavers, logs, and water
 
-- Beavers use the same animal code as the pandas (`updateBeavers()`); `beaverJob()` picks what one does next. `stream` is their plan: `dams`, `path` (from the first dam to the edge), and `flowing`. The order is: dam, ditch (the cell at the edge last), water, then banks (`POND_MAX`) and more dams (`DAMS_MAX`). `reroute()` finds another way when something stands in the way of the ditch.
+- Beavers use the same animal code as the pandas (`updateBeavers()`); `beaverJob()` picks what one does next. Every beaver belongs to a colony (`colonies`), and its `stream` is their plan: `dams`, `path` (from the first dam to the edge), and `flowing`. The order is: dam, ditch (the cell at the edge last), water, then banks (`POND_MAX`) and more dams (`DAMS_MAX`). `reroute()` finds another way when something stands in the way of the ditch.
+- When the water flows, the island comes first: `ring` is every cell round the first piece of dam that can still become one (`islandRing()`). `checkIsland()` starts a new colony with two young beavers, up to `MAX_COLONIES`; their pond stays smaller (`YOUNG_POND_MAX`).
+- `plugs` is earth that somebody has put in the water's way. `planUnplug()` digs it out, and dives for piles of dirt cubes in tunnels.
+- Fish (`updateFish()`): `findPonds()` looks at the water every two seconds, and `planTrip()` picks something on the bank and a place on the far side. That has to be a place your wombat can walk to, or `rescueLostThings()` would take it away again. A hungry beaver hunts them (`planHunt()`).
+- Everybody who can have something in its mouth or on its back has to be in `checkGameOver()`: thieves, pandas, fish, and pigs.
 - `piles` are logs on the grass, by cell: two or more are a wall (`isWall()`), and `dam` marks the beavers' own. `spans` are logs that lie across a cell: `bridgeAt()` or `rampAt()`. A bridge counts as ground in `isGrass()` and `hasFooting()`, so check `solidAt()` as well where something is going to be built or planted.
 - `water` holds the wet cells. `updateWater()` lets it spread, a few cells at a time, into everything that `canFlood()`. `setTile()` with anything but `AIR` dries a cell, and so does a rock, poop, or a building in it. `springs` can't be filled. `wetAt(c, r, SKY)` asks whether there is water to cross on the grass.
 - Nobody drowns: `rescueFromWater()` washes everybody and everything ashore. `rescueLostThings()` moves a thing on the list that can only be reached through water. `withinReach(-1, -1, true)` is what your wombat can get to without going through water; panda land is reckoned without it.
 - `removeBamboo()` opens a fence again. `claimed` is worked out anew every time (`claimLand()`), from the open yard (`homeOf()`), also while your wombat is on panda land over a ramp.
 
-### The pig (`aiWombat`)
+### Squirrels and trees
 
-- The builder used to be a second, blue wombat, and the code and these notes still call it the AI wombat. The player only ever reads "the pig". `createPig()` makes it, with the wombat's joints, so everything about walking wombats goes for it too.
+- `updateSquirrels()`: acorns drop (`dropAcorn()`), a squirrel fetches one and buries it (`seeds`), and `growTrees()` makes a tree of it in `TREE_STEPS` steps of `SPROUT_TICKS`. A tree that has grown has `full` and `size`; the ones from the start of a level have neither. Beavers ask `fullEnough()`.
+- A new tree must not shut anybody in (`goodForTree()`, `keepsWaysOpen()`), and there has to be solid earth for its roots (`roomForRoots()`).
+- `treeAt()` is true for trunks, stumps, and roots, down to `ROOTS_DOWN_TO`. `drawTreeRoots()` draws the roots while the camera is below the grass. `leaveStump()` puts a stump in `stumps`; after `STUMP_TICKS` it is a sapling again, and beavers may grub it out first.
+
+### The pigs (`aiWombat`)
+
+- There are three (`pigs`), and every function about one is written for `aiWombat`: `eachPig()` puts each of them in there for its turn. Outside of that `aiWombat` is the first one. Whatever asks where "the pig" is has to look at all of `pigs`.
+- `build`, `unfinished`, and `ambition` they have in common: the other two read and write those of the first (`lead`). Only the first plans a building, plays tricks on Harry, and gets bored. The others join in when they are idle. One that can't get on leaves with `leaveBuilding()`; `stopBuilding()` stops all three. They keep off the building site, or one would be walled in there.
+
+- The builder used to be a second, blue wombat, and the code and these notes still call it the AI wombat. The player only ever reads "pig". `createPig()` makes it, with the wombat's joints, so everything about walking wombats goes for it too.
 - It wanders, leaves poop in the cell that it has just walked out of, and takes rocks that you push up onto the grass to its corner of the yard. `rock.tidied` remembers where it put one down, so that it fetches a rock once and then leaves it alone until somebody moves it.
 - What it carries, dirt cubes or a rock, is in `load` and out of `dirtCubes` and `rocks` for that time. `carryAILoad()` keeps it on its back.
 - It works from beside what it is after, never on top of it: it digs the ground away under Harry from the next cell (`digUnderHarry`), and does not climb onto what it wants to push.
