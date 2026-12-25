@@ -181,6 +181,7 @@
       <div class="panel rows">
         <div><b>Harry</b> <span id="harryStatus">Wandering</span></div>
         <div><b>AI wombat</b> <span id="aiStatus">Thinking...</span></div>
+        <div><b>Pandas own</b> <span id="pandaShare">none of the yard</span></div>
         <button id="viewBtn" class="small">View: Overhead (V)</button>
         <button id="followAiBtn" class="small">Follow AI wombat</button>
       </div>
@@ -212,7 +213,7 @@
     <p><b>Q</b> sniff for the nearest item &bull; <b>WASD</b> or arrows to walk and dig &bull; <b>K</b> dig down &bull; <b>I</b> climb up &bull; <b>Space</b> pick up and drop</p>
     <p><b>V</b> or the scroll wheel changes the view: overhead, third person behind the wombat, or first person through its eyes. Drag to look around.</p>
     <p>When you're underground, the dirt above you turns see-through. Watch out for holes: you and Harry both fall in them. When he wanders off, thieves turn up, and the pandas are tempted too.</p>
-    <p>Two pandas live in the yard. They push loose dirt into holes to fill them up, and where they have planted bamboo nobody can dig.</p>
+    <p>Two pandas live in the yard. They push loose dirt into holes, and they want the yard: they fence it off piece by piece with bamboo, whose roots go down to the bedrock. What they own turns dark green, and no wombat gets in.</p>
     <button id="startBtn" autofocus>Start Digging</button>
   </div>
 
@@ -374,6 +375,7 @@ function sfx(name) {
     case 'call': beep(550, 0.3, 'triangle', 0.08); break;
     case 'steal': beep(140, 0.3, 'sawtooth', 0.08); break;
     case 'hit': beep(100, 0.2, 'sawtooth', 0.1); break;
+    case 'claim': [392, 494, 587].forEach((f, i) => setTimeout(() => beep(f, 0.22, 'triangle', 0.08), i * 110)); break;
     case 'baby': [659, 784, 988, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.18, 'triangle', 0.09), i * 90)); break;
     case 'win': [523,659,783,1046].forEach((f,i)=>setTimeout(()=>beep(f,0.2,'sine',0.1),i*120)); break;
     case 'lose': [440,370,311,247].forEach((f,i)=>setTimeout(()=>beep(f,0.25,'sawtooth',0.1),i*150)); break;
@@ -467,7 +469,8 @@ function treeAt(c, r, l) {
 function boulderOccupies(c, r, l) {
   return boulders.some(b => b.l === l && b.cells.some(cell => cell[0] === c && cell[1] === r));
 }
-function isPassable(c, r, l) {
+function isPassable(c, r, l) { return !rootedAt(c, r) && isClear(c, r, l); } // only pandas get through bamboo
+function isClear(c, r, l) {
   if (c < 0 || c >= COLS || r < 0 || r >= ROWS || l < 0 || l >= LAYERS) return false;
   if (l <= SURFACE && builtAt(c, r)) return false;
   if (l === SKY) return !treeAt(c, r, l) && !boulderOccupies(c, r, SURFACE); // standing on the grass
@@ -489,7 +492,7 @@ function canPlaceDirtCube(c, r, l) {
   if (t === BEDROCK) return false;
   if (t === DIRT && l > SURFACE) return false;
   if (boulderOccupies(c, r, l) || treeAt(c, r, l)) return false;
-  if (rockAt(c, r, l)) return false;
+  if (rockAt(c, r, l) || rootedAt(c, r)) return false;
   if (cubesIn(c, r, l) >= CUBES_PER_CELL || l === SURFACE && builtAt(c, r)) return false;
   if (poopWalls.some(w => w.c === c && w.r === r && w.l === l)) return false;
   return true;
@@ -501,7 +504,7 @@ function canPushObjectTo(c, r, l) {
   const t = tileAt(c, r, l);
   if (t === BEDROCK) return false;
   if (t === DIRT && l > SURFACE) return false;
-  if (boulderOccupies(c, r, l) || treeAt(c, r, l)) return false;
+  if (boulderOccupies(c, r, l) || treeAt(c, r, l) || rootedAt(c, r)) return false;
   if (rockAt(c, r, l)) return false;
   if (itemAt(c, r, l) || harryAt(c, r, l) || wombatAt(c, r, l)) return false;
   if (l === SURFACE && solidAt(c, r, l) && (itemAt(c, r, SKY) || harryAt(c, r, SKY) || wombatAt(c, r, SKY) || rootedAt(c, r) || thieves.some(t => t.c === c && t.r === r))) return false; // on the grass there
@@ -857,7 +860,9 @@ function getLayerMesh(l) {
   const mk = tex => new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(shade, shade, shade), roughness: 1, transparent: true });
   const side = mk(l === SURFACE ? grassSideTex : l === BEDROCK_LAYER ? bedrockTex : dirtTex);
   const top = mk(l === SURFACE ? grassTex : l === BEDROCK_LAYER ? bedrockTex : dirtTex);
-  const faces = new THREE.Mesh(new THREE.BufferGeometry(), [side, top]);
+  const theirs = top.clone(); // the pandas' grass
+  theirs.color.setRGB(0.2, 0.44, 0.24);
+  const faces = new THREE.Mesh(new THREE.BufferGeometry(), [side, top, theirs]);
   const capMat = mk(l === BEDROCK_LAYER ? bedrockTex : dirtTex);
   const cap = new THREE.Mesh(new THREE.BufferGeometry(), capMat);
   for (const m of [faces, cap]) {
@@ -866,13 +871,13 @@ function getLayerMesh(l) {
     scene.add(m);
   }
   cap.visible = false;
-  return (layerMeshes[l] = { faces, cap, mats: [side, top, capMat], capMat, shade, opacity: 1 });
+  return (layerMeshes[l] = { faces, cap, mats: [side, top, theirs, capMat], capMat, shade, opacity: 1 });
 }
 
 function buildLayer(l) {
   const lm = getLayerMesh(l);
   const h = BLOCK / 2;
-  const sides = [], tops = [], caps = [];
+  const sides = [], tops = [], theirs = [], caps = [];
   const quad = (out, n, p) => out.push({ n, p });
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
@@ -887,7 +892,7 @@ function buildLayer(l) {
         continue;
       }
       if (l < BEDROCK_LAYER && !solidAt(c, r, l + 1)) quad(sides, [0, -1, 0], [x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1]); // tunnel ceiling
-      quad(solidAt(c, r, l - 1) ? caps : tops, [0, 1, 0], [x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0]);
+      quad(solidAt(c, r, l - 1) ? caps : l === SURFACE && pandaLand(c, r) ? theirs : tops, [0, 1, 0], [x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0]);
       if (!solidAt(c, r + 1, l)) quad(sides, [0, 0, 1], [x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1]);
       if (!solidAt(c, r - 1, l)) quad(sides, [0, 0, -1], [x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0]);
       if (!solidAt(c + 1, r, l)) quad(sides, [1, 0, 0], [x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1]);
@@ -912,9 +917,10 @@ function buildLayer(l) {
   };
   lm.faces.geometry.dispose();
   lm.cap.geometry.dispose();
-  lm.faces.geometry = geometry(sides.concat(tops));
+  lm.faces.geometry = geometry(sides.concat(tops, theirs));
   lm.faces.geometry.addGroup(0, sides.length * 6, 0);
   lm.faces.geometry.addGroup(sides.length * 6, tops.length * 6, 1);
+  lm.faces.geometry.addGroup((sides.length + tops.length) * 6, theirs.length * 6, 2);
   lm.cap.geometry = geometry(caps);
 }
 
@@ -1044,7 +1050,7 @@ function updateGlassCubes() {
   const lend = (q, material, renderOrder) => Object.assign(q.mesh, { material, renderOrder });
   const before = veiled;
   veiled = new Map();
-  before.forEach((n, q) => lend(q, cubeMat, 0));
+  before.forEach((n, q) => lend(q, q.slot && q.slot.look ? BRICK_LOOKS[q.slot.look] : cubeMat, 0));
   const star = cameraStar(), at = new THREE.Vector3();
   if (!star || shownView() === 'first') return;
   const lines = [-0.7, 0, 0.7].map(z => { // to its tail, its middle, and its nose
@@ -1055,7 +1061,7 @@ function updateGlassCubes() {
     at.subVectors(q.mesh.position, camera.position);
     const hides = lines.some(({ way, far }) => {
       const along = at.dot(way);
-      return along > 0 && along < far - 0.7 && at.lengthSq() - along * along < (0.45 + 0.45 * along / far) ** 2;
+      return along > 0 && along < far - 0.7 && at.lengthSq() - along * along < (0.45 * q.mesh.scale.x + 0.45 * along / far) ** 2;
     });
     const n = Math.min(28, (before.get(q) || 0) + (hides ? 4 : -1));
     if (n < 1) continue;
@@ -2955,8 +2961,12 @@ function createRock() {
 
 // Displaced dirt cube (1/4 the size of a full block)
 const CUBE = BLOCK * 0.25;
+const brickTex = makeTileTexture('#d8d8d8', '#8c8c8c', ['#cfcfcf', '#e4e4e4', '#c2c2c2']);
 const cubeGeo = new THREE.BoxGeometry(CUBE, CUBE, CUBE);
 const cubeMat = new THREE.MeshStandardMaterial({ map: dirtTex, color: 0xc0aa9a, roughness: 1.0 }); // the edges in the texture tell stacked cubes apart
+const BRICK_LOOKS = Object.fromEntries(Object.entries({ // what its sheds, homes and castles are made of: the same cubes, painted
+  wood: 0xb08a5a, plaster: 0xcbb68e, stone: 0x9a9c9e, thatch: 0xa58a35, tiles: 0xa0452c, window: 0xffd45e, door: 0x4a2c16
+}).map(([name, color]) => [name, Object.assign(cubeMat.clone(), { map: brickTex, color: new THREE.Color(color) })]));
 const glassCubeMats = [0.86, 0.72, 0.58, 0.44, 0.3].map(opacity => Object.assign(cubeMat.clone(), { transparent: true, opacity, depthWrite: false })); // for one that stands in front of the wombat
 function createDirtCube() {
   return new THREE.Mesh(cubeGeo, cubeMat);
@@ -3609,6 +3619,8 @@ async function initLevel(idx) {
     mischiefSteps: 0,
     boredom: 4,
     build: null, // what it is building: { kind, c, r, slots }
+    unfinished: null, // a big one that it had to leave
+    ambition: 0, // 0: pyramids, 1: a shed, 2: a home, 3: a castle
     load: []     // what it has on its back: dirt cubes, or that rock
   };
   aiWombat.mesh.position.set(worldX(aiWombat.c), getFloorY(aiWombat.c, aiWombat.r, aiWombat.l), worldZ(aiWombat.r));
@@ -3802,6 +3814,7 @@ function pickupCube() {
     return;
   }
   carriedCube = cube;
+  loosen(cube);
   cube.target = null; // or it would fly back there when it is put down
   // Keep the mesh in the scene so it can be rendered at the wombat's mouth while carried
   dirtCubes = dirtCubes.filter(c => c !== cube);
@@ -3960,8 +3973,12 @@ function settleHarry() {
   }
 }
 function isOpenGround(c, r) {
-  // Solid grass with nothing in the way: a safe place to stand
-  return c >= 0 && c < COLS && r >= 0 && r < ROWS && solidAt(c, r, SURFACE) && isPassable(c, r, SKY) && !rockAt(c, r, SURFACE);
+  // Solid grass with nothing in the way: a safe place to stand. What the pandas have fenced off is out of reach
+  return isGrass(c, r) && !rootedAt(c, r) && !claimedAt(c, r);
+}
+function isGrass(c, r) {
+  // The same for a panda, who goes through bamboo and is at home behind it
+  return c >= 0 && c < COLS && r >= 0 && r < ROWS && solidAt(c, r, SURFACE) && isClear(c, r, SKY) && !rockAt(c, r, SURFACE);
 }
 function nearestOpenGround(c, r, fits = isOpenGround) {
   let best = null, bestD = Infinity;
@@ -3998,7 +4015,7 @@ function canHarryEnter(c, r, l) {
   if (l === SKY) return isPassable(c, r, SKY) && !(solidAt(c, r, SURFACE) && rockAt(c, r, SURFACE)); // nor over a rock on the grass
   const t = tileAt(c, r, l);
   if (t === BEDROCK) return false;
-  if (t === DIRT && l > SURFACE) return false; // underground dirt is solid to Harry
+  if (t === DIRT && l > SURFACE || rootedAt(c, r)) return false; // underground dirt is solid to Harry
   if (boulderOccupies(c, r, l)) return false;
   if (rockAt(c, r, l)) return false;
   if (poopWalls.some(w => w.c === c && w.r === r && w.l === l)) return false;
@@ -4070,6 +4087,7 @@ function tryMove() {
   if (nl < SKY) return;
   if (nl >= BEDROCK_LAYER) return blocked('Bedrock — can\'t dig here!');
   if (treeAt(nc, nr, nl)) return blocked(dl > 0 ? 'Tree roots — dig somewhere else' : nl === SKY ? 'A tree blocks the way' : 'Tree roots — go round, or dig deeper');
+  if (rootedAt(nc, nr)) return blocked(nl === SKY ? 'Only pandas get through bamboo — go round it' : 'Bamboo roots, all the way down to the bedrock — go round them');
   if (boulderOccupies(nc, nr, nl === SKY ? SURFACE : nl)) return blocked('Blocked by boulder — ' + (nl === SKY ? 'go round it' : 'dig around it'));
   if (harryAt(nc, nr, nl)) {
     if (!harry.fallen && !hasFooting(nc, nr, nl)) { heldMoves = []; return; } // stop at the edge while he drops in
@@ -4078,7 +4096,6 @@ function tryMove() {
   }
   // Harry may still be on his way out of this cell: hurry him along
   if (harry.walking && nl === harry.l && gridCX(harry.group.position.x) === nc && gridCZ(harry.group.position.z) === nr) harry.pace = PUSHED_PACE;
-  if (nl === SURFACE && rootedAt(nc, nr)) return blocked('Bamboo roots: the pandas planted here, dig somewhere else');
 
   // A rock on the grass counts as in the surface layer. It rolls on ahead of a wombat on the grass, and of one that digs along underneath
   const onGrass = nl <= SURFACE && solidAt(nc, nr, SURFACE), at = onGrass ? SURFACE : nl, rock = rockAt(nc, nr, at);
@@ -4304,7 +4321,7 @@ function usePoopWall() {
   wombat.poopCooldown = 240;
   sfx('poop');
 }
-function roomForPoop(c, r, l) { return isPassable(c, r, l) && !(l === SURFACE && rootedAt(c, r)); }
+function roomForPoop(c, r, l) { return isPassable(c, r, l); }
 
 function aiDropPoop(c, r) {
   const l = SURFACE;
@@ -4351,17 +4368,18 @@ function directionsTo(target) {
     const n = dc * m.dc + dr * m.dr;
     if (n > 0) ways.push({ n, m, k });
   }
-  if (wombat.l === SKY && (target.inTree || target.l === SKY)) {
-    // On the grass: first the way that doesn't lead into a hole
-    const holed = () => { let { c, r } = wombat; return ways.some(({ n, m }) => { while (n--) if (!hasFooting(c += m.dc, r += m.dr, SKY)) return true; }); };
-    if (holed() && (ways.reverse(), holed())) parts.push('round the hole');
-  }
+  // First the way that doesn't lead into bamboo, or into a hole if it goes over the grass
+  const grassy = wombat.l === SKY && (target.inTree || target.l === SKY);
+  const trouble = () => {
+    let { c, r } = wombat;
+    const cells = ways.flatMap(({ n, m }) => Array.from({ length: n }, () => [c += m.dc, r += m.dr]));
+    return cells.some(p => rootedAt(...p)) ? 'round the bamboo' : grassy && cells.some(p => !hasFooting(...p, SKY)) ? 'round the hole' : '';
+  };
+  if (trouble() && (ways.reverse(), trouble())) parts.push(trouble());
   parts.push(...ways.map(w => w.n + '×' + w.k.toUpperCase()));
   const dl = (target.inTree ? SKY : target.l) - wombat.l;
-  const rooted = (c, r) => treeAt(c, r, wombat.l) || wombat.l === SKY && rootedAt(c, r);
-  if (dl > 0 && rooted(target.c, target.r)) parts.unshift(dl + '×K (down)'); // a trunk or bamboo stands over it: tunnel in below the roots
+  if (dl > 0 && treeAt(target.c, target.r, wombat.l)) parts.unshift(dl + '×K (down)'); // a trunk stands over it: tunnel in below the roots
   else if (dl > 0) parts.push(dl + '×K (down)');
-  if (dl > 0 && rooted(wombat.c, wombat.r)) parts.unshift('off the bamboo');
   const above = target.inTree || target.l === SKY; // up onto the grass first, for at the other end there may be roots on top
   if (dl < 0) parts[above ? 'unshift' : 'push'](-dl + '×I (up)');
   if (dl < 0 && above && underRoots()) parts.unshift('out from under the roots');
@@ -4453,7 +4471,7 @@ function carryAILoad() {
   aiWombat.load.forEach((q, i) => {
     const before = q.mesh.position.clone(), rock = q === aiWombat.rock;
     if (rock) putOnBack(aiWombat, q.mesh, 0, q.halfHeight - 0.2, 0);
-    else putOnBack(aiWombat, q.mesh, (i % 2 - 0.5) * CUBE, CUBE / 2, (Math.floor(i / 2) - 0.5) * CUBE);
+    else putOnBack(aiWombat, q.mesh, (i % 2 - 0.5) * CUBE, CUBE * (0.5 + (i >> 2)), ((i >> 1) % 2 - 0.5) * CUBE);
     q.lifted = Math.min(1, (q.lifted || 0) + 0.08);
     q.mesh.position.lerpVectors(before, q.mesh.position.clone(), q.lifted); // up it goes, and then it stays put
     if (!rock) q.mesh.quaternion.copy(aiWombat.mesh.quaternion);
@@ -4682,7 +4700,7 @@ function nearestLooseCube(c, r, l, maxDist) {
   maxDist = maxDist || 999;
   let best = null, bestDist = Infinity;
   for (const cube of dirtCubes) {
-    if (cube.placed || cube.pusher || cube.l > SURFACE) continue; // reachable, and not already built with or being pushed
+    if (cube.placed || cube.pusher || cube.l > SURFACE || claimedAt(cube.c, cube.r)) continue; // reachable, and not already built with or being pushed
     const d = Math.abs(cube.c - c) + Math.abs(cube.r - r) + Math.abs(cube.l - l);
     if (d < bestDist && d <= maxDist) {
       bestDist = d;
@@ -5077,6 +5095,8 @@ function drawAnimals(under, fl) {
   }
   for (const b of bamboo) if (b.shown !== b.growth) b.mesh.userData.grow(b.shown = b.growth);
   fadeFigure(grove, under);
+  rootwork.visible = fl > SKY;
+  if (rootShape) Object.assign(rootShape.material, { opacity: under ? 0.35 : 1, transparent: under, depthWrite: !under }); // solid in first person only, or they would hide the wombat
   if (hearts) hearts.visible = !under;
 }
 function* cellsRound(a, open, far = Infinity) {
@@ -5182,7 +5202,7 @@ function updateThieves(dt) {
         continue;
       }
       const outside = t.c < 0 || t.c >= COLS;
-      if (!outside && !(resident ? isOpenGround(t.c, t.r) : canThiefStand(t.c, t.r))) leapToSafety(t, open);
+      if (!outside && !(resident ? isGrass(t.c, t.r) : canThiefStand(t.c, t.r))) leapToSafety(t, open);
       walkAnimal(t);
       if (outside && t.holding && !t.walking) {
         showMessage((t.type === 'emu' ? 'An ' : 'A ') + t.type + ' got away with ' + ITEM_CATALOG[t.holding.type].name + '!');
@@ -5243,17 +5263,39 @@ function updateThieves(dt) {
 // ---- Pandas and bamboo ----
 // Two pandas live in the yard. They stroll, rest, munch bamboo, plant more of it and push dirt cubes into holes. The first time
 // they bump into each other, a baby arrives. What a panda is up to is its job: where to go, and what to do there.
-const MAX_BAMBOO = 12, GROWING = 50;   // plants; seconds from a seed to a full-grown plant
+const MAX_GARDEN = 12, MAX_BAMBOO = 70; // plants: so many for food, and so many with all the fences
+const GROWING = 50;                    // seconds from a seed to a full-grown plant
+const MIN_YARD = 80;                   // cells that the pandas always leave to the others
 const PANDA_PACE = 1.4, PANDA_HURRY = 3; // cells a second
 const grove = new THREE.Group(); // all plants, so that they fade together. The ones that are not planted are invisible, to be used again
 let pandas = [];  // the two grown-ups, then the baby
-let bamboo = [];  // { c, r, growth, mesh }. The grass block under a plant cannot be dug up
+let bamboo = [];  // { c, r, growth, mesh }. Its roots fill the whole column down to the bedrock: nobody but a panda gets through
+let claimed = new Set(); // columns that the pandas have fenced off, as r * COLS + c
+let fence = null; // the cells of the fence they are working on
 let fillWait = 0; // seconds until they may fill the next hole
 let meetWait = 0; // seconds until they go and look for each other, unless they meet by chance
 let hearts = null;
 
-function rootedAt(c, r) { return bamboo.some(b => b.c === c && b.r === r); }
+const roots = new Set(); // where bamboo grows, as r * COLS + c
+function rootedAt(c, r) { return c >= 0 && c < COLS && roots.has(r * COLS + c); }
+function claimedAt(c, r) { return c >= 0 && c < COLS && claimed.has(r * COLS + c); }
+function pandaLand(c, r) {
+  // Drawn dark green: what they have fenced off, and the fence round it
+  if (claimedAt(c, r)) return true;
+  if (!rootedAt(c, r)) return false;
+  for (let i = 0; i < 9; i++) if (claimedAt(c + i % 3 - 1, r + Math.floor(i / 3) - 1)) return true;
+  return false;
+}
+function pandaShare() {
+  let n = 0;
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (pandaLand(c, r)) n++;
+  return Math.round(n / (COLS * ROWS) * 100);
+}
 function plannedAt(c, r) { return !!aiWombat.build && aiWombat.build.slots.some(s => s.c === c && s.r === r); } // the AI wombat is going to build here
+function bySite(c, r) {
+  // Next to a big building that isn't finished yet: the AI wombat has to be able to walk round it
+  return [aiWombat.build, aiWombat.unfinished].some(b => b && b.load && b.slots.some(s => Math.abs(s.c - c) <= 1 && Math.abs(s.r - r) <= 1));
+}
 function someoneAt(c, r, me) {
   // Harry, a wombat, a thief or a grown-up panda on the grass here, or on the way here
   const here = o => o !== me && o.c === c && o.r === r;
@@ -5262,20 +5304,163 @@ function someoneAt(c, r, me) {
 }
 function pandaMay(p, c, r) {
   // Where a panda can go: solid grass, with nobody on it
-  return isOpenGround(c, r) && !rockAt(c, r, SKY) && !someoneAt(c, r, p) && !plannedAt(c, r);
+  return isGrass(c, r) && !rockAt(c, r, SKY) && !someoneAt(c, r, p) && !plannedAt(c, r);
+}
+function canRoot(c, r, gardener) {
+  // Bamboo can grow here: clear grass, with nobody and none of the things anywhere in the whole column, for the roots fill it
+  if (bamboo.length >= MAX_BAMBOO || rootedAt(c, r) || claimedAt(c, r) || !isGrass(c, r) || c >= shaftC - 1 && c <= shaftC + 2 && r >= shaftR - 1 && r <= shaftR + 2) return false;
+  if (cubesIn(c, r, SURFACE) || rockAt(c, r, SKY) || bySite(c, r)) return false;
+  if ([wombat, aiWombat, harry, ...pandas, ...thieves].some(o => o !== gardener && o.c === c && o.r === r)) return false;
+  return !items.some(i => isLoose(i) && i.c === c && i.r === r) && !boulders.some(b => b.cells.some(cell => cell[0] === c && cell[1] === r));
 }
 function canPlant(c, r, gardener) {
-  // Nothing may be shut in by roots: the blocks round a plant, and the ones below those, must stay free to dig or walk through
-  if (bamboo.length >= MAX_BAMBOO || !isOpenGround(c, r) || c >= shaftC - 1 && c <= shaftC + 2 && r >= shaftR - 1 && r <= shaftR + 2) return false;
-  if (bamboo.some(b => Math.abs(b.c - c) <= 1 && Math.abs(b.r - r) <= 1) || cubesIn(c, r, SURFACE) || rockAt(c, r, SKY) || plannedAt(c, r)) return false;
-  if ([wombat, aiWombat, harry, ...pandas].some(o => o !== gardener && o.c === c && o.r === r)) return false;
-  if (items.some(i => isLoose(i) && i.c === c && i.r === r && i.l <= SURFACE + 1)) return false;
+  // For the garden: apart from other plants, trees, rocks and boulders
+  if (!canRoot(c, r, gardener)) return false;
   for (let i = 0; i < 9; i++) {
     const cc = c + i % 3 - 1, rr = r + Math.floor(i / 3) - 1;
-    if (treeAt(cc, rr, SURFACE)) return false;
+    if (rootedAt(cc, rr) || treeAt(cc, rr, SURFACE)) return false;
     for (const l of [SURFACE, SURFACE + 1]) if (boulderOccupies(cc, rr, l) || rockAt(cc, rr, l) || poopWalls.some(w => w.c === cc && w.r === rr && w.l === l)) return false;
   }
   return true;
+}
+function withinReach(c = -1, r = -1) {
+  // Every cell that your wombat can still walk, climb, or dig to, as if bamboo grew at (c, r) too: 1 for each, by layer, row, column
+  const floor = COLS * ROWS, reach = new Uint8Array(floor * LAYERS), shut = 2, queue = [];
+  const close = (cc, rr, l) => { if (cc >= 0 && cc < COLS && rr >= 0 && rr < ROWS) reach[l * floor + rr * COLS + cc] = shut; };
+  for (let l = SKY; l < LAYERS; l++) {
+    for (const k of roots) reach[l * floor + k] = shut;
+    if (c >= 0) close(c, r, l);
+  }
+  reach.fill(shut, BEDROCK_LAYER * floor);
+  for (const t of trees) for (let i = 0; i < 9; i++) for (const l of [SKY, SURFACE]) if (treeAt(t.c + i % 3 - 1, t.r + Math.floor(i / 3) - 1, l)) close(t.c + i % 3 - 1, t.r + Math.floor(i / 3) - 1, l);
+  for (const b of boulders) for (const [cc, rr] of b.cells) { close(cc, rr, b.l); if (b.l === SURFACE) close(cc, rr, SKY); }
+  const visit = k => { if (k >= 0 && k < reach.length && !reach[k]) { reach[k] = 1; queue.push(k); } };
+  visit(wombat.l * floor + wombat.r * COLS + wombat.c);
+  for (let i = 0; i < queue.length; i++) {
+    const k = queue[i], cc = k % COLS;
+    if (cc > 0) visit(k - 1);
+    if (cc < COLS - 1) visit(k + 1);
+    const rr = Math.floor(k % floor / COLS);
+    if (rr > 0) visit(k - COLS);
+    if (rr < ROWS - 1) visit(k + COLS);
+    visit(k - floor); visit(k + floor);
+  }
+  return reach;
+}
+function columnsOf(reach) {
+  const floor = COLS * ROWS, open = new Set();
+  for (let k = 0; k < reach.length; k++) if (reach[k] === 1) open.add(k % floor);
+  return open;
+}
+function leavesItFair(c, r) {
+  // May bamboo grow here, as far as the others are concerned? It never shuts your wombat, Harry, or the AI wombat in, it leaves them enough
+  // of the yard, and everything on the list stays within reach. (What is behind the fence gets thrown out: throwOut().)
+  const reach = withinReach(c, r), open = columnsOf(reach), floor = COLS * ROWS;
+  if (open.size < MIN_YARD || [harry, aiWombat].some(o => !open.has(o.r * COLS + o.c))) return false;
+  return items.every(i => {
+    if (i.delivered || i.stolen || i === carriedItem || i === pouchItem || !isWanted(i.type) || !open.has(i.r * COLS + i.c)) return true;
+    if (!i.inTree) return reach[i.l * floor + i.r * COLS + i.c] === 1;
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) { // from beside the trunk
+      const cc = i.c + dc, rr = i.r + dr;
+      if (cc >= 0 && cc < COLS && rr >= 0 && rr < ROWS && Math.hypot(dc, dr) <= 2.3 && reach[rr * COLS + cc] === 1) return true;
+    }
+    return false;
+  });
+}
+function claimLand() {
+  // After every plant: what your wombat can't get to any more belongs to the pandas from now on
+  const open = columnsOf(withinReach());
+  let gained = 0;
+  for (let k = 0; k < COLS * ROWS; k++) if (!open.has(k) && !roots.has(k) && !claimed.has(k)) { claimed.add(k); gained++; }
+  if (!gained) return;
+  dirtyLayers.add(SURFACE);
+  throwOut();
+  sfx('claim');
+  showMessage('The pandas fenced off a piece of the yard! They own ' + pandaShare() + '% of it now');
+}
+function throwOut() {
+  // Pandas have no use for Harry's things. What was still buried on their land, or stuck in a tree, they bury again on your side of the
+  // fence, out of the thieves' sight. What lay on the grass they throw over it
+  for (const item of items) {
+    if (!(isLoose(item) || item.inTree && !item.stolen && !item.delivered) || !claimedAt(item.c, item.r) && !rootedAt(item.c, item.r)) continue;
+    if (!item.found || item.inTree) {
+      const reach = withinReach(), l = item.inTree ? SURFACE + 1 : Math.max(item.l, SURFACE + 1), empty = [];
+      for (let k = 0; k < COLS * ROWS; k++) {
+        const c = k % COLS, r = Math.floor(k / COLS);
+        if (reach[l * COLS * ROWS + k] === 1 && tileAt(c, r, l) === DIRT && isOpenGround(c, r) && !items.some(i => i.c === c && i.r === r)) empty.push({ c, r });
+      }
+      const spot = empty.sort((a, b) => aiDistance(a, item) - aiDistance(b, item))[randInt(0, Math.min(11, empty.length - 1))];
+      if (spot) {
+        Object.assign(item, spot, { l, inTree: false, found: false });
+        item.mesh.visible = false;
+        item.mesh.position.set(worldX(spot.c), getFloorY(spot.c, spot.r, l), worldZ(spot.r));
+        item.mesh.rotation.set(0, 0, 0);
+        showMessage('The pandas dug up ' + withArticle(ITEM_CATALOG[item.type].name) + ', and buried it again on your side of the fence');
+        continue;
+      }
+    }
+    const free = (c, r) => isOpenGround(c, r) && !cluttered(c, r) && !someoneAt(c, r) && !cubesIn(c, r, SURFACE);
+    const spot = nearestOpenGround(item.c, item.r, (c, r) => free(c, r) && aiDistance({ c, r }, harry) > 2) || nearestOpenGround(item.c, item.r, free);
+    if (!spot) continue;
+    Object.assign(item, spot, { l: SKY, inTree: false, found: true });
+    showMessage('The pandas threw ' + withArticle(ITEM_CATALOG[item.type].name) + ' over their fence');
+  }
+}
+
+// Their fences. Like in the old game of Qix, they run one from edge to edge, or to bamboo that is there already, and own what is behind it
+function planFence() {
+  // Out of a number of ways across the yard, the one that wins the most land for every plant
+  const all = COLS * ROWS, cost = new Uint8Array(all), people = [harry, aiWombat].map(o => o.r * COLS + o.c), home = wombat.r * COLS + wombat.c;
+  const start = [], NO = 255;
+  for (let k = 0; k < all; k++) {
+    const c = k % COLS, r = Math.floor(k / COLS);
+    cost[k] = roots.has(k) || claimed.has(k) ? 0 : canRoot(c, r, pandas.find(p => p.c === c && p.r === r)) ? 1 : NO;
+    if (cost[k] !== NO && (!c || !r || c === COLS - 1 || r === ROWS - 1)) start.push(k);
+  }
+  const around = (k, corners, visit) => {
+    const c = k % COLS, r = Math.floor(k / COLS);
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc || !corners && dr && dc || c + dc < 0 || c + dc >= COLS || r + dr < 0 || r + dr >= ROWS) continue;
+      visit(k + dr * COLS + dc);
+    }
+  };
+  let best = null, most = 0;
+  for (let n = 0; n < 24 && start.length; n++) {
+    // The cheapest ways from one place at the edge to all the others. Fences may go corner to corner: nobody walks slantwise
+    const from = anyOf(start), far = new Array(all).fill(Infinity), back = new Int16Array(all).fill(-1), rounds = [[from]];
+    far[from] = cost[from];
+    if (far[from]) rounds.unshift([]);
+    for (let d = 0; d < rounds.length && d <= 12; d++) for (const k of rounds[d] || []) {
+      if (far[k] !== d) continue;
+      around(k, true, j => {
+        if (cost[j] === NO || d + cost[j] >= far[j]) return;
+        far[j] = d + cost[j]; back[j] = k;
+        (rounds[far[j]] = rounds[far[j]] || []).push(j);
+      });
+    }
+    const ends = start.filter(k => far[k] <= 12 && far[k] > 0);
+    for (let i = 0; i < 6 && ends.length; i++) {
+      const way = new Set();
+      for (let k = anyOf(ends); k >= 0; k = back[k]) if (cost[k]) way.add(k);
+      if (!way.size || bamboo.length + way.size > MAX_BAMBOO) continue;
+      const open = new Set([home]);
+      for (const k of open) around(k, false, j => { if (!way.has(j) && !roots.has(j) && !claimed.has(j)) open.add(j); });
+      const land = all - open.size - way.size - roots.size - claimed.size, worth = land / (way.size + 2);
+      if (land < 5 || open.size < MIN_YARD || worth <= most || !people.every(k => open.has(k))) continue;
+      most = worth;
+      best = [...way].map(k => ({ c: k % COLS, r: Math.floor(k / COLS) }));
+    }
+  }
+  return best;
+}
+function planPost(p) {
+  // The next plant of the fence. When something has come in the way of it they think of another one
+  if (fence) fence = fence.filter(s => !rootedAt(s.c, s.r) && !claimedAt(s.c, s.r));
+  const taken = s => pandas.some(q => q !== p && q.job && q.job.post === s), fits = s => canRoot(s.c, s.r, p) || taken(s);
+  if (!fence || !fence.length || !fence.every(fits)) fence = planFence();
+  if (!fence) return null;
+  const way = wayTo(p, fence.filter(s => !taken(s) && canRoot(s.c, s.r, p)), (c, r) => pandaMay(p, c, r));
+  return way && { ...plantingJob(p, way.goal, () => canRoot(way.goal.c, way.goal.r, p)), post: way.goal };
 }
 function plantBamboo(c, r, growth = 0) {
   if (!grove.children[bamboo.length]) grove.add(SHAPES.bamboo());
@@ -5285,6 +5470,31 @@ function plantBamboo(c, r, growth = 0) {
   mesh.rotation.y = randInt(0, 3) * Math.PI / 2;
   mesh.userData.grow(growth);
   bamboo.push({ c, r, growth, shown: growth, mesh });
+  roots.add(r * COLS + c);
+  if (!rootwork.children[bamboo.length - 1]) rootwork.add(createRoots());
+  const below = rootwork.children[bamboo.length - 1];
+  below.visible = true;
+  below.position.set(worldX(c), 0, worldZ(r));
+  below.rotation.y = mesh.rotation.y;
+  dirtyLayers.add(SURFACE);
+  claimLand();
+}
+const rootwork = new THREE.Group(); // the roots of all plants, to be seen from below the grass
+let rootShape = null;
+function createRoots() {
+  // A bundle of them from the grass down to the bedrock. The ones along the sides stick out into a tunnel that is dug next to them
+  if (!rootShape) {
+    const parts = [], deep = (BEDROCK_LAYER - SURFACE) * BLOCK, colors = ['#b59a63', '#9c8150', '#c4ab76'];
+    for (let i = 0; i < 16; i++) {
+      const side = i % 4, out = i < 12 ? BLOCK / 2 : 0.45, along = i < 12 ? (Math.floor(i / 4) - 1) * 0.75 : 0;
+      const at = y => { const a = along + Math.sin(y * 1.1 + i * 2.1) * 0.22, o = out + Math.sin(y * 0.9 + i) * 0.03; return side % 2 ? [side > 1 ? -o : o, y, a] : [a, y, side ? -o : o]; };
+      parts.push([bend(Array.from({ length: 13 }, (_, k) => at(-deep * k / 12)), i % 3 ? 0.07 : 0.1, 30), colors[i % 3]]);
+    }
+    rootShape = solid(parts, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    rootShape.castShadow = false;
+    rootShape.renderOrder = 15; // blends over the ground, and under the wombats
+  }
+  return rootShape.clone();
 }
 
 function makePanda(c, r, n) {
@@ -5296,14 +5506,18 @@ function makePanda(c, r, n) {
 function clearPandas() {
   pandas.forEach(p => { dropJob(p); scene.remove(p.mesh); });
   pandas = [];
-  bamboo.forEach(b => { b.mesh.visible = false; });
+  for (const { mesh } of bamboo) mesh.visible = false;
+  for (const mesh of rootwork.children) mesh.visible = false;
   bamboo = [];
+  roots.clear();
+  claimed.clear();
+  fence = null;
   if (hearts) scene.remove(hearts);
 }
 function settlePandas() {
   // For a new level: two pandas well apart, but with a way from one to the other, and a few plants
   clearPandas();
-  scene.add(grove);
+  scene.add(grove, rootwork);
   const lawn = [];
   for (let r = 1; r < ROWS - 1; r++) for (let c = 1; c < COLS - 1; c++) if (pandaMay(null, c, r) && Math.hypot(c - shaftC, r - shaftR - 0.5) > 5) lawn.push({ c, r });
   lawn.sort(() => Math.random() - 0.5);
@@ -5316,7 +5530,7 @@ function settlePandas() {
   const plants = randInt(3, 4);
   for (let i = 0; i < 400 && bamboo.length < plants; i++) {
     const c = randInt(1, COLS - 2), r = randInt(1, ROWS - 2);
-    if (canPlant(c, r)) plantBamboo(c, r, 1);
+    if (canPlant(c, r) && leavesItFair(c, r)) plantBamboo(c, r, 1);
   }
   fillWait = 5 + Math.random() * 3;
   meetWait = 25 + Math.random() * 15;
@@ -5334,7 +5548,7 @@ function updatePandas(dt) {
     if (p.away || p.prowling) continue; // updateThieves() sees to it
     p.fed -= dt;
     p.sown -= dt;
-    if (!isOpenGround(p.c, p.r)) { dropJob(p); leapToSafety(p, (c, r) => pandaMay(p, c, r)); }
+    if (!isGrass(p.c, p.r)) { dropJob(p); leapToSafety(p, (c, r) => pandaMay(p, c, r)); }
     walkAnimal(p);
     if (p.job && p.job.cube) keepPushing(p);
     if (p.walking) continue;
@@ -5348,6 +5562,7 @@ function updatePandas(dt) {
   if (b && !baby && !a.away && !b.away && aiDistance(a, b) <= 1 && a.mesh.position.distanceTo(b.mesh.position) < BLOCK * 1.2) bump(a, b);
   if (baby && baby.mesh.scale.x < 1) baby.mesh.scale.setScalar(Math.min(1, baby.mesh.scale.x + dt * 2));
   if (hearts && hearts.parent) driftHearts(dt);
+  if (claimed.size && frameCount % 30 === 0) throwOut(); // a thief may have dropped something there
 }
 function comeBack(p) {
   // The one that got away strolls in from the edge again
@@ -5404,7 +5619,7 @@ function tryAgain(p) {
   if (++p.job.tries > 8) dropJob(p);
 }
 function chooseJob(p) {
-  // Holes first, then its stomach, then the garden. With all that done it strolls about, or has a rest
+  // Holes first, then its stomach, then the next fence, or else the garden. With all that done it strolls about, or has a rest
   if (fillWait <= 0) {
     const job = planFill(p);
     fillWait = job ? Infinity : 5; // one at a time
@@ -5415,8 +5630,8 @@ function chooseJob(p) {
     if (job) return job;
     p.fed = 5;
   }
-  if (p.sown <= 0 && bamboo.length < MAX_BAMBOO) {
-    const job = planSeed(p);
+  if (p.sown <= 0) {
+    const job = planPost(p) || bamboo.length < MAX_GARDEN && planSeed(p);
     if (job) return job;
     p.sown = 5;
   }
@@ -5441,10 +5656,15 @@ function planMeal(p) {
 function planSeed(p) {
   const spot = anyOf(cellsNear(p).filter(s => canPlant(s.c, s.r, p)));
   if (!spot) return null;
-  const { c, r } = spot;
-  // It halts with its front paws over the middle, where the seed goes
-  return { c, r, stop: 0.8, dig: 1, time: 2, ready: () => canPlant(c, r, p), work: () => { if (frameCount % 6 === 0) puffDirt(worldX(c), worldZ(r), 1); },
-    done: () => { plantBamboo(c, r); p.sown = randInt(12, 30); } };
+  return plantingJob(p, spot, () => canPlant(spot.c, spot.r, p));
+}
+function plantingJob(p, { c, r }, fits) {
+  // It halts with its front paws over the middle, where the seed goes. If that would shut somebody in, it leaves the gap for later
+  return { c, r, stop: 0.8, dig: 1, time: 2, ready: () => { if (!fits() || !(p.job.fair = p.job.fair || leavesItFair(c, r))) p.sown = 4; else return true; }, work: () => { if (frameCount % 6 === 0) puffDirt(worldX(c), worldZ(r), 1); },
+    done: () => {
+      p.sown = randInt(5, 12);
+      if (fits() && leavesItFair(c, r)) plantBamboo(c, r); else p.sown = 4;
+    } };
 }
 function puffDirt(x, z, count) {
   const spread = () => (Math.random() - 0.5) * 4;
@@ -5805,7 +6025,7 @@ function layoutCubes() {
     if (q.pusher) continue; // a panda has it
     while (!isSupported(q) || rockUnder(q.c, q.r, q.l)) q.l++; // cubes don't stay on a rock, they slip down beside it
     if (q.l === SKY && solidAt(q.c, q.r, SURFACE)) q.l = SURFACE;
-    if (q.slot && !(q.slot.c === q.c && q.slot.r === q.r && q.l === SURFACE && solidAt(q.c, q.r, SURFACE))) { q.slot = null; q.placed = false; } // taken away, or the ground went
+    if (q.slot && !(q.slot.c === q.c && q.slot.r === q.r && q.l === SURFACE && solidAt(q.c, q.r, SURFACE))) loosen(q); // taken away, or the ground went
     if (q.slot) {
       builtCells.add(q.r * COLS + q.c);
       q.target = [worldX(q.c) + q.slot.x, getFloorY(q.c, q.r, SURFACE) + q.slot.y, worldZ(q.r) + q.slot.z];
@@ -5930,6 +6150,94 @@ function pyramidSlots(c, r) {
   });
   return slots;
 }
+function loosen(q) {
+  // No longer part of a building: an ordinary dirt cube again
+  Object.assign(q, { slot: null, placed: false });
+  q.mesh.scale.setScalar(1);
+  q.mesh.material = cubeMat;
+}
+// Left alone, it gets better at it. Each building is a square of cells, 2 x 2 bricks to a cell and twice the size of a dirt cube, and is
+// a list of bricks [x, storey, z, look]. The front is at the largest z.
+const BRICK = CUBE * 2;
+const BUILDINGS = [
+  { kind: 'shed', cells: 2, load: 4, bricks: () => {
+    const all = [];
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 4; x++) for (let z = 0; z < 4; z++) if ((x % 3 === 0 || z % 3 === 0) && !(z === 3 && x === 1)) all.push([x, y, z, 'wood']);
+    all.push([1, 1, 3, 'door']);
+    for (let x = 0; x < 4; x++) for (let z = 0; z < 4; z++) { all.push([x, 2, z, 'thatch']); if (z % 3) all.push([x, 3, z, 'thatch']); }
+    return all;
+  } },
+  { kind: 'home', cells: 3, load: 4, bricks: () => {
+    const all = [], windows = ['1,1,5', '4,1,5', '0,1,2', '0,1,3', '5,1,2', '5,1,3'];
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 6; x++) for (let z = 0; z < 6; z++) {
+      if (x % 5 && z % 5 || z === 5 && x === 2 && y < 2) continue;
+      all.push([x, y, z, windows.includes([x, y, z].join()) ? 'window' : 'plaster']);
+    }
+    for (let step = 0; step < 3; step++) for (let x = 0; x < 6; x++) for (let z = step; z < 6 - step; z++) { // the roof, with a gable at both ends
+      if (z === step || z === 5 - step) all.push([x, 3 + step, z, 'tiles']); else if (x % 5 === 0) all.push([x, 3 + step, z, 'plaster']);
+    }
+    all.push([4, 5, 1, 'stone'], [4, 6, 1, 'stone']); // the chimney
+    return all;
+  } },
+  { kind: 'castle', cells: 4, load: 8, bricks: () => {
+    const all = [], end = v => v < 2 || v > 5, rim = v => v % 7 === 0;
+    for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) {
+      const tower = end(x) && end(z), keep = (x === 3 || x === 4) && (z === 3 || z === 4), gate = z === 7 && (x === 3 || x === 4);
+      if (tower) {
+        for (let y = 0; y < 5; y++) all.push([x, y, z, y === 3 && (z === 7 && x % 7 === 0) ? 'window' : 'stone']);
+        if ((x + z) % 2) all.push([x, 5, z, 'stone']);
+      } else if (keep) {
+        for (let y = 0; y < 6; y++) all.push([x, y, z, y === 4 && z === 4 ? 'window' : 'stone']);
+        all.push([x, 6, z, 'tiles']);
+        if (x === 3 && z === 3) all.push([x, 7, z, 'tiles']);
+      } else if (rim(x) || rim(z)) {
+        for (let y = gate ? 2 : 0; y < 3; y++) all.push([x, y, z, 'stone']);
+        if ((x + z) % 2) all.push([x, 3, z, 'stone']);
+      }
+    }
+    return all;
+  } }
+];
+const MAX_BRICKS = 450; // no more big buildings beyond that
+function houseSlots(c, r, { cells, bricks }) {
+  // From the ground up, and round and round, so that it doesn't run to and fro
+  const angle = s => Math.atan2(s.r - r - (cells - 1) / 2, s.c - c - (cells - 1) / 2);
+  const house = {}; // to tell them from those of another one
+  return bricks().map(([x, y, z, look]) => ({ house, cells, c: c + (x >> 1), r: r + (z >> 1), row: y, size: BRICK / CUBE, look, x: (x % 2 - 0.5) * BRICK, y: (y + 0.5) * BRICK, z: (z % 2 - 0.5) * BRICK }))
+    .sort((s, t) => s.row - t.row || angle(s) - angle(t));
+}
+function planHouse(plan, rebuild) {
+  // Anywhere on open grass, not under a tree. rebuild: it may also stand where there is something smaller of its own now, which has to go
+  const mine = new Map(); // the bricks and cubes of those, by cell
+  if (rebuild) for (const q of dirtCubes) if (q.slot && (q.slot.pyramid || q.slot.cells < plan.cells)) {
+    const k = q.slot.r * COLS + q.slot.c;
+    mine.set(k, (mine.get(k) || new Set()).add(q.slot.house || k));
+  }
+  const spots = [], n = plan.cells;
+  for (let r = 1; r < ROWS - n; r++) for (let c = 1; c < COLS - n; c++) {
+    if (c <= shaftC + 2 && c + n > shaftC - 1 && r <= shaftR + 2 && r + n > shaftR - 1) continue; // that is where everybody comes up
+    if (harry.c >= c - 1 && harry.c <= c + n && harry.r >= r - 1 && harry.r <= r + n) continue;
+    let fits = true;
+    for (let i = 0; i < n * n && fits; i++) {
+      const cc = c + i % n, rr = r + Math.floor(i / n);
+      fits = (freeForBuilding(cc, rr) || mine.has(rr * COLS + cc) && !claimedAt(cc, rr)) && !trees.some(t => Math.hypot(cc - t.c, rr - t.r) <= t.radius * 0.8);
+    }
+    if (fits) spots.push({ c, r });
+  }
+  spots.sort((a, b) => aiDistance(a, aiWombat) - aiDistance(b, aiWombat));
+  const spot = anyOf(spots.slice(0, 8));
+  if (!spot) return null;
+  const slots = houseSlots(spot.c, spot.r, plan), old = new Set(slots.flatMap(s => [...mine.get(s.r * COLS + s.c) || []]));
+  const gone = dirtCubes.filter(q => q.slot && old.has(q.slot.house || q.slot.r * COLS + q.slot.c));
+  if (gone.length) {
+    for (const k of new Set(gone.map(q => q.slot.r * COLS + q.slot.c))) spawnParticles(k % COLS, Math.floor(k / COLS), SKY, 0x8f6b45, 14);
+    dirtCubes = dirtCubes.filter(q => !gone.includes(q));
+    for (const { mesh } of gone) discard(mesh);
+    sfx('dig');
+    showMessage('The AI wombat tears down something old to build a ' + plan.kind);
+  }
+  return { kind: plan.kind, ...spot, load: plan.load, slots };
+}
 function wallSlots(c, r, d) {
   // Three rows of four along one side of the cell. d points away from Harry, who is on the other side
   const slots = [], edge = (CUBE - BLOCK) / 2;
@@ -5946,9 +6254,22 @@ function freeForBuilding(c, r) {
 }
 function planBuild() {
   // Harry can only be trapped where every side of him is either blocked already or free for a wall
-  if (Math.random() < 0.5 && harry.state === 'present' && !harry.fallen && !(harry.safeTimer > 0) && !harryWalledIn() && !someoneAt(harry.c, harry.r, harry)) {
+  const again = aiWombat.unfinished;
+  if (again) {
+    // Something came in between when it was building this. If the place is still free it goes on with it
+    aiWombat.unfinished = null;
+    const laid = new Set(dirtCubes.map(q => q.slot)), rest = again.slots.filter(s => !laid.has(s));
+    if ((again.tries = (again.tries || 0) + 1) < 12 && rest.every(s => builtAt(s.c, s.r) || freeForBuilding(s.c, s.r))) return again;
+  }
+  if (Math.random() < (aiWombat.ambition < 1 ? 0.5 : 0.25) && harry.state === 'present' && !harry.fallen && !(harry.safeTimer > 0) && !harryWalledIn() && !someoneAt(harry.c, harry.r, harry)) {
     const sides = FACING_DIRS.map(d => ({ c: harry.c + d.c, r: harry.r + d.r, d })).filter(s => canHarryEnter(s.c, s.r, SKY));
     if (sides.every(s => freeForBuilding(s.c, s.r))) return { kind: 'wall', c: harry.c, r: harry.r, slots: sides.flatMap(s => wallSlots(s.c, s.r, s.d)) };
+  }
+  // With every one that is left standing it dares something bigger: a shed, a home, and in the end a castle
+  if (dirtCubes.filter(q => q.slot && q.slot.look).length < MAX_BRICKS) {
+    const top = Math.min(Math.floor(aiWombat.ambition), BUILDINGS.length);
+    const house = top > 0 && (planHouse(BUILDINGS[top - 1]) || planHouse(BUILDINGS[top - 1], true) || top > 1 && planHouse(BUILDINGS[top - 2]));
+    if (house) return house;
   }
   const pyramids = new Set(dirtCubes.filter(q => q.slot && q.slot.pyramid).map(q => q.c + ',' + q.r));
   if (pyramids.size >= MAX_PYRAMIDS) return null;
@@ -5967,28 +6288,37 @@ function beingWalledIn() {
 function stopBuilding() {
   for (const q of aiWombat.load) dirtCubes.push(Object.assign(q, { c: aiWombat.c, r: aiWombat.r, l: SURFACE }));
   aiWombat.load = [];
+  if (aiWombat.build && aiWombat.build.load) Object.assign(aiWombat, { unfinished: aiWombat.build, boredom: 6 });
   aiWombat.build = null;
   aiWombat.state = 'idle';
 }
 function knockDown(c, r) {
-  for (const q of dirtCubes) if (q.slot && q.slot.c === c && q.slot.r === r) { q.slot = null; q.placed = false; }
+  let house = false;
+  for (const q of dirtCubes) if (q.slot && q.slot.c === c && q.slot.r === r) { house = house || !!q.slot.look; loosen(q); }
   builtCells.delete(r * COLS + c);
+  // So much for that. It is no longer in the mood for something big, and starts smaller again
+  if (house) Object.assign(aiWombat, { ambition: Math.max(0, Math.floor(aiWombat.ambition) - 1), unfinished: null, boredom: 0 });
   if (aiWombat.build && aiWombat.build.slots.some(s => s.c === c && s.r === r)) stopBuilding();
   spawnParticles(c, r, SKY, 0x8f6b45, 14);
   sfx('dig');
 }
 function buildOn() {
   // One bit of work: fetch loose cubes, or scrape dirt off the lawn, and lay them four at a time
-  const w = aiWombat, b = w.build, next = b.slots.filter(s => !dirtCubes.some(q => q.slot === s));
+  const w = aiWombat, b = w.build, laid = new Set(dirtCubes.map(q => q.slot)), next = b.slots.filter(s => !laid.has(s));
   if (!next.length) {
-    showMessage(b.kind === 'wall' ? 'The AI wombat walled Harry in! Walk into the wall to knock it down' : 'The AI wombat built a little pyramid');
+    showMessage(b.kind === 'wall' ? 'The AI wombat walled Harry in! Walk into the wall to knock it down' : 'The AI wombat built a ' + (b.kind === 'pyramid' ? 'little pyramid' : b.kind) + (b.kind === 'castle' ? '!' : ''));
     if (b.kind === 'wall') harry.timer = Math.max(harry.timer, randInt(25, 40)); // trapped for at least this long
-    return stopBuilding();
+    else if (b.kind === 'pyramid') w.ambition += 0.5; // two of those will do
+    else w.ambition = Math.max(w.ambition, BUILDINGS.findIndex(plan => plan.kind === b.kind) + 2);
+    stopBuilding();
+    w.unfinished = null;
+    w.boredom = 0;
+    return;
   }
   const { c, r } = next[0], gone = b.kind === 'wall' && !(harry.state === 'present' && harry.l === SKY && harry.c === b.c && harry.r === b.r);
   if (gone || !solidAt(c, r, SURFACE) || itemAt(c, r, SKY) || itemAt(c, r, SURFACE)) return stopBuilding();
   if (!w.load.length) {
-    const need = Math.min(4, next.length);
+    const need = Math.min(b.load || 4, next.length);
     if (!dirtCubes.includes(b.cube) || b.cube.placed || b.cube.pusher || b.cube.l > SURFACE) {
       // It sticks to the one it has chosen, or it would run to and fro between two. The pandas need the loose ones to fill a hole
       b.cube = findSurfaceHoles(true).length ? null : nearestLooseCube(w.c, w.r, SURFACE, b.kind === 'wall' ? 3 : 7);
@@ -6007,19 +6337,31 @@ function buildOn() {
     return;
   }
   // Lay them from a cell next to it that stays open
-  const beside = FACING_DIRS.map(d => ({ c: c + d.c, r: r + d.r })).filter(p => isOpenGround(p.c, p.r) && !harryAt(p.c, p.r, SKY) && !b.slots.some(s => s.c === p.c && s.r === p.r));
+  // The middle of a big building it reaches from further off
+  const site = new Set(b.slots.map(s => s.r * COLS + s.c)), beside = [];
+  for (let far = 1; far <= (b.load ? 4 : 1) && !beside.length; far++) for (let dc = -far; dc <= far; dc++) for (const dr of new Set([far - Math.abs(dc), Math.abs(dc) - far])) {
+    const p = { c: c + dc, r: r + dr };
+    if (isOpenGround(p.c, p.r) && !harryAt(p.c, p.r, SKY) && !site.has(p.r * COLS + p.c)) beside.push(p);
+  }
   if (!beside.length) return stopBuilding();
   const clear = beside.filter(p => !avoidable(p.c, p.r) && !someoneAt(p.c, p.r, w));
   const from = (clear.length ? clear : beside).reduce((best, p) => aiDistance(p, w) < aiDistance(best, w) ? p : best);
   if (aiDistance(from, w)) { if (!aiMoveToward(from.c, from.r)) stopBuilding(); return; }
-  w.facing = FACING_DIRS.findIndex(d => w.c + d.c === c && w.r + d.r === r);
+  const dc = c - w.c, dr = r - w.r, wide = Math.abs(dc) > Math.abs(dr);
+  w.facing = FACING_DIRS.findIndex(d => d.c === (wide ? Math.sign(dc) : 0) && d.r === (wide ? 0 : Math.sign(dr)));
   if (someoneAt(c, r, w) || pandas.some(p => p.c === c && p.r === r)) { // not on top of anybody: it waits a little, and then thinks of something else
     w.thinkTimer = 0.4;
     if (Math.random() < 0.1) stopBuilding();
     return;
   }
-  for (const slot of next.filter(s => s.c === c && s.r === r).slice(0, w.load.length)) dirtCubes.push(Object.assign(w.load.pop(), { c, r, l: SURFACE, slot, placed: true }));
-  w.thinkTimer = 0.4;
+  for (const slot of next.filter(s => s.c === c && s.r === r).slice(0, w.load.length)) {
+    const q = Object.assign(w.load.pop(), { c, r, l: SURFACE, slot, placed: true });
+    dirtCubes.push(q);
+    if (!slot.look) continue;
+    q.mesh.scale.setScalar(slot.size);
+    q.mesh.material = BRICK_LOOKS[slot.look];
+  }
+  w.thinkTimer = b.load ? 0.2 : 0.4;
 }
 
 function updateAIWombat(dt) {
@@ -6323,7 +6665,7 @@ function toggleHelp() {
   document.getElementById('helpPanel').classList.toggle('hidden');
 }
 
-function underRoots() { return wombat.l > SURFACE && (treeAt(wombat.c, wombat.r, SURFACE) || rootedAt(wombat.c, wombat.r)); } // it can't climb up here
+function underRoots() { return wombat.l > SURFACE && treeAt(wombat.c, wombat.r, SURFACE); } // it can't climb up here
 function getHintText() {
   // One line telling the player what matters right now
   if (state === 'levelcomplete') return 'That\'s everything on the Boplist!';
@@ -6375,6 +6717,7 @@ function updateUI() {
   setText('score', String(score));
   setText('harryStatus', getHarryStatusText());
   setText('aiStatus', getAIStatusText());
+  setText('pandaShare', claimed.size ? pandaShare() + '% of the yard' : 'none of the yard');
   setText('hint', getHintText());
 }
 
@@ -6390,7 +6733,7 @@ function getAIStatusText() {
       if (harry.fallen) return 'Trying to bury Harry 😈';
       return 'Lurking near Harry...';
     case 'digUnderHarry': return 'Digging under Harry 😈';
-    case 'build': return aiWombat.build.kind === 'wall' ? 'Walling Harry in 😈' : 'Building a little pyramid';
+    case 'build': return aiWombat.build.kind === 'wall' ? 'Walling Harry in 😈' : 'Building a ' + (aiWombat.build.kind === 'pyramid' ? 'little pyramid' : aiWombat.build.kind);
     case 'fetch': return 'Fetching a rock';
     case 'deliver': return 'Carrying a rock to its corner';
     default: return 'Thinking...';
