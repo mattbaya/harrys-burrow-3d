@@ -133,8 +133,12 @@ harrys-burrow-3d/
 
 ### The pigs (`aiWombat`)
 
-- There are three (`pigs`), and every function about one is written for `aiWombat`: `eachPig()` puts each of them in there for its turn. Outside of that `aiWombat` is the first one. Whatever asks where "the pig" is has to look at all of `pigs`.
-- `build`, `unfinished`, and `ambition` they have in common: the other two read and write those of the first (`lead`). Only the first plans a building, plays tricks on Harry, and gets bored. The others join in when they are idle. One that can't get on leaves with `leaveBuilding()`; `stopBuilding()` stops all three. They keep off the building site, or one would be walled in there.
+- Every function about a pig is written for `aiWombat`: `eachPig()` puts each of `pigs` in there for its turn. Outside of that `aiWombat` is the first one. Whatever asks where "the pig" is has to look at all of `pigs`. Only the first plays tricks on Harry.
+- They come in teams of three (`addPig()`, `teamOf()`, `leaders()`). `build`, `unfinished`, `ambition`, `home`, and `cross` a team has in common: the other two read and write those of their `lead`. The leader plans a building and gets bored, and the others join in when they are idle. One that can't get on leaves with `leaveBuilding()`; `stopBuilding()` stops the team. They keep off the building site, or one would be walled in there.
+- `callPigs()` brings two teams with every castle, up to `MAX_PIGS`. The one with a `home` lives there: `keepHouse()` picks napping (`sleepers` are out of `pigs` for that time), mending (`mendOn()`), or adding a level (`raiseOn()`, `addLevel()`), and `findPrize()` sends them out for things. If the castle sinks they become builders.
+- Where a pig can go is `pigMay()`. If it can't get to something, `planCross()` finds the first bridge or ramp that is missing on the way, and the team builds that (`crossOn()`). A pig that is left behind a fence scrambles over after a while, so fences need not mind the pigs.
+- `towerOf()` and `stashSpot()` say where a castle keeps its things, and `h.tops` how high it is above each of its cells.
+- Pandas climb: `climbsAt()` is where, `wallHeight()` how high, and `walkAnimal()` does it. They rob pigs and buildings with `planRob()` and `robOn()`; pigs rob them with `robPanda()`. `item.safe` keeps a thing from being stolen back at once.
 
 - The builder used to be a second, blue wombat, and the code and these notes still call it the AI wombat. The player only ever reads "pig". `createPig()` makes it, with the wombat's joints, so everything about walking wombats goes for it too.
 - It wanders, leaves poop in the cell that it has just walked out of, and takes rocks that you push up onto the grass to its corner of the yard. `rock.tidied` remembers where it put one down, so that it fetches a rock once and then leaves it alone until somebody moves it.

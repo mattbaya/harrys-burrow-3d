@@ -993,7 +993,7 @@ function updateView() {
   drawClods();
   for (const pig of pigs) {
     const above = under && pig.l < fl;
-    for (const q of [...pig.load, ...pig.loot ? [pig.loot] : []]) q.mesh.visible = !above;
+    for (const q of [...pig.load, ...pig.loot ? [pig.loot] : [], ...pig.logMesh ? [{ mesh: pig.logMesh }] : []]) q.mesh.visible = !above;
     pig.mesh.traverse(o => { if (o.isMesh && o.renderOrder === 20) o.material.opacity = above ? 0.35 : 1; });
   }
   if (harry.group) fadeFigure(harry.group, under && harry.l < fl);
@@ -1187,7 +1187,15 @@ function createStandInWombat(color) {
   return model;
 }
 
+let pigShape = null, pigSkin = null;
 function createPig() {
+  // The shape is made once, and every pig gets its own skin, so that it can fade by itself
+  pigShape = pigShape || shapePig();
+  const pig = pigShape.clone(), skin = pigSkin.clone();
+  pig.traverse(o => { if (o.isMesh) o.material = skin; });
+  return pig;
+}
+function shapePig() {
   // The builder (aiWombat in the code): pink, and muddy up to its belly. It has the wombat's joints, so it moves the same way
   const model = new THREE.Group(), skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, transparent: true });
   const pink = '#c98a86', rosy = '#b56a68', mud = '#5d4029', dark = '#1a1210', smooth = THREE.MathUtils.smoothstep;
@@ -1210,6 +1218,7 @@ function createPig() {
   for (const [name, x, z] of [['legFL', 0.27, 0.32], ['legFR', -0.27, 0.32], ['legBL', 0.29, -0.52], ['legBR', -0.29, -0.52]]) {
     addJoint(model, name, x, 0.42, z).add(muddy(solid([[tube(0.15, 0.1, 0.36, 10), pink, 0, -0.17, 0], [tube(0.1, 0.115, 0.08, 10), dark, 0, -0.38, 0.01]], skin), 0.05, 0.2));
   }
+  pigSkin = skin;
   return model;
 }
 function createWombatMesh(color, size, pig = false) {
@@ -3767,40 +3776,10 @@ async function initLevel(idx) {
   wombat.pitch = 0;
 
   // AI Wombat
-  for (const pig of pigs) [pig, ...pig.load].forEach(q => discard(q.mesh));
-  pigs = [];
-  aiWombat = {
-    ...randomOpenGround(wombat, harry),
-    l: SKY,
-    facing: 0,
-    grip: true, // it never falls: it goes round pits, and hangs on if one opens under it
-    mesh: createWombatMesh(0, 1, true),
-    state: 'idle',
-    thinkTimer: 0,
-    rock: null, // the one that it is fetching, or has on its back
-    drop: null, // and where to
-    targetHole: null,
-    mischiefSteps: 0,
-    boredom: 4,
-    build: null, // what it is building: { kind, c, r, slots }
-    unfinished: null, // a big one that it had to leave
-    loot: null, // a thing of Harry's that it is carrying home
-    prize: null, // and the one that it is after
-    ambition: 0, // 0: pyramids, 1: a shed, 2: a home, 3: a castle
-    load: []     // what it has on its back: dirt cubes, or that rock
-  };
-  // The two others help the first one: what they build, and how good they are at it, they have in common
-  const lead = aiWombat;
-  pigs = [lead];
-  for (let n = 1; n < PIGS; n++) {
-    const pig = { ...lead, ...nearestOpenGround(lead.c + n, lead.r, (c, r) => isOpenGround(c, r) && !pigs.some(q => q.c === c && q.r === r) && !(harry.c === c && harry.r === r)), lead, mesh: createWombatMesh(0, 1 - n * 0.09, true), load: [], thinkTimer: n * 0.5 };
-    for (const key of ['build', 'unfinished', 'ambition']) Object.defineProperty(pig, key, { get: () => lead[key], set: v => { lead[key] = v; } });
-    pigs.push(pig);
-  }
-  for (const pig of pigs) {
-    pig.mesh.position.set(worldX(pig.c), getFloorY(pig.c, pig.r, pig.l), worldZ(pig.r));
-    scene.add(pig.mesh);
-  }
+  clearPigs();
+  const at = randomOpenGround(wombat, harry);
+  aiWombat = addPig(null, 0, at.c, at.r);
+  for (let n = 1; n < 3; n++) addPig(aiWombat, n, at.c, at.r);
 
   // Thieves cleanup (will be spawned when Harry leaves)
   thieves.forEach(t => scene.remove(t.mesh));
@@ -4618,6 +4597,7 @@ function update(dt) {
   updatePrints();
   updatePhysics();
   checkDeliveries();
+  updateTeams(dt);
   eachPig(() => updateAIWombat(dt));
   updatePandas(dt);
   updateBeavers(dt);
@@ -4688,6 +4668,7 @@ function dropAILoot(freed) {
 }
 function carryAILoad() {
   carryAILoot();
+  carryPigLog(aiWombat);
   // On the AI wombat's back: up to four dirt cubes to build with, or one rock that it is tidying away
   aiWombat.load.forEach((q, i) => {
     const before = q.mesh.position.clone(), rock = q === aiWombat.rock;
@@ -5504,6 +5485,7 @@ function animalFloor(a, c, r) {
   if (a.type === 'fish') return -0.72; // its back is just out of the water
   if (bridgeAt(c, r)) return 0.2;
   if (a.type === 'beaver' && wetAt(c, r, SURFACE)) return -0.75; // beavers swim
+  if (a.type === 'panda' && climbsAt(c, r)) return wallHeight(c, r);
   if (a.type === 'panda' && swimsAt(c, r)) return -0.62 * a.mesh.userData.height * a.mesh.scale.y - 0.15; // and so do pandas, up to their shoulders
   return getFloorY(c, r, SURFACE);
 }
@@ -5529,7 +5511,13 @@ function walkAnimal(a) {
   const dx = goal.x - position.x, dz = goal.z - position.z, far = Math.hypot(dx, dz);
   const heading = far > 0.05 ? Math.atan2(dx, dz) : a.look === null ? before : a.look;
   let walked = 0;
-  if (a.leap) {
+  const wall = a.type === 'panda' && !a.leap ? position.y - animalFloor(a, gridCX(position.x), gridCZ(position.z)) : 0, up = a.type === 'panda' && !a.leap && goal.y - position.y > 1.3 && far < BLOCK * 0.75;
+  if (a.type === 'panda') { rotation.order = 'YXZ'; rotation.x += ((up ? -1.3 : wall > 1.3 && position.y > goal.y + 0.3 ? 1.3 : 0) - rotation.x) * 0.15; }
+  if (up || wall > 1.3 && position.y > goal.y + 0.3) { // it climbs: up the wall in front of it, or head first down the one it has just come over
+    position.y += up ? Math.min(0.07, goal.y - position.y) : -Math.min(0.09, wall);
+    walked = 0.07;
+    a.fallSpeed = 0;
+  } else if (a.leap) {
     const { from, high, ticks, floor } = a.leap, k = Math.min(1, ++a.leap.tick / ticks);
     goal.y = floor; // also when the ground there has just been dug away
     rotation.y = turnToward(before, heading, 0.4);
@@ -5539,10 +5527,11 @@ function walkAnimal(a) {
   } else {
     if (a.sit < 0.1) rotation.y = turnToward(before, heading, 0.03 + a.pace * 0.05);
     if (far > 0.001 && a.sit < 0.1 && (far <= 0.05 || Math.cos(heading - rotation.y) > 0.9)) {
-      if (position.y < goal.y - 0.3) leapTo(a, a, 0.5 + (goal.y - position.y) / 2);
+      if (position.y < goal.y - 0.3 && !(a.type === 'panda' && goal.y - position.y > 1.3)) leapTo(a, a, 0.5 + (goal.y - position.y) / 2);
       else { walked = Math.min(far, pace); position.x += dx / far * walked; position.z += dz / far * walked; }
     }
-    const floor = animalFloor(a, gridCX(position.x), gridCZ(position.z));
+    let floor = animalFloor(a, gridCX(position.x), gridCZ(position.z));
+    if (a.type === 'panda' && goal.y > floor && position.y > goal.y - 0.05) floor = goal.y; // it has climbed up beside the wall, and now it goes over the edge
     if (position.y > floor + 0.3 && a.type === 'panda' && !a.leap) leapTo(a, a);
     a.fallSpeed = position.y > floor + 0.01 && !a.leap ? a.fallSpeed + GRAVITY : 0;
     position.y = position.y < floor ? Math.min(floor, position.y + 0.3) : Math.max(floor, position.y - a.fallSpeed);
@@ -5658,6 +5647,7 @@ function dropLoot(t) {
   t.holding = null;
   item.stolen = false;
   item.c = clamp(t.c, 0, COLS - 1); item.r = t.r; item.l = SKY;
+  if (climbsAt(item.c, item.r)) Object.assign(item, nearestOpenGround(item.c, item.r, (c, r) => isGrass(c, r) && !rootedAt(c, r) && !cluttered(c, r))); // off the roof
   scene.attach(item.mesh);
   setOpacity(item.mesh, 1); // the thief may have been see-through
 }
@@ -5689,7 +5679,7 @@ function updateThieves(dt) {
         continue;
       }
       const outside = t.c < 0 || t.c >= COLS;
-      if (!outside && !(resident ? isGrass(t.c, t.r) || swimsAt(t.c, t.r) : canThiefStand(t.c, t.r))) leapToSafety(t, open);
+      if (!outside && !(resident ? isGrass(t.c, t.r) || swimsAt(t.c, t.r) || climbsAt(t.c, t.r) : canThiefStand(t.c, t.r))) leapToSafety(t, open);
       walkAnimal(t);
       if (outside && t.holding && !t.walking) {
         showMessage((t.type === 'emu' ? 'An ' : 'A ') + t.type + ' got away with ' + ITEM_CATALOG[t.holding.type].name + '!');
@@ -5780,10 +5770,10 @@ function pandaShare() {
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (pandaLand(c, r)) n++;
   return Math.round(n / (COLS * ROWS) * 100);
 }
-function plannedAt(c, r) { return !!aiWombat.build && aiWombat.build.slots.some(s => s.c === c && s.r === r); } // the AI wombat is going to build here
+function plannedAt(c, r) { return leaders().some(q => q.build && q.build.slots.some(s => s.c === c && s.r === r)); } // the AI wombat is going to build here
 function bySite(c, r) {
   // Next to a big building that isn't finished yet: the AI wombat has to be able to walk round it
-  return [aiWombat.build, aiWombat.unfinished].some(b => b && b.load && b.slots.some(s => Math.abs(s.c - c) <= 1 && Math.abs(s.r - r) <= 1));
+  return leaders().flatMap(q => [q.build, q.unfinished]).some(b => b && b.load && b.slots.some(s => Math.abs(s.c - c) <= 1 && Math.abs(s.r - r) <= 1));
 }
 function someoneAt(c, r, me) {
   // Harry, a wombat, a thief or a grown-up panda on the grass here, or on the way here
@@ -5791,9 +5781,16 @@ function someoneAt(c, r, me) {
   return here(wombat) && wombat.l <= SURFACE || pigs.some(here) || here(harry) && harry.l === SKY && harry.state !== 'absent' ||
     pandas.some(p => !p.baby && here(p)) || thieves.some(here) || beavers.some(here);
 }
+function climbsAt(c, r) { return c >= 0 && c < COLS && r >= 0 && r < ROWS && (isWall(c, r) || builtAt(c, r) || !!houseAt(c, r, SKY)); } // walls and buildings: a panda climbs over them
+function wallHeight(c, r) {
+  const h = houseAt(c, r, SKY), p = pileAt(c, r);
+  if (h) return h.tops[(r - h.r) * h.cells + c - h.c];
+  if (p) return 0.35 + 0.45 * p.kinds.length;
+  return dirtCubes.reduce((top, q) => q.slot && q.slot.c === c && q.slot.r === r ? Math.max(top, q.slot.y + (q.slot.size || 1) * CUBE / 2) : top, 0);
+}
 function pandaMay(p, c, r) {
   // Where a panda can go: solid grass with nobody on it, or through the water
-  return (isGrass(c, r) || swimsAt(c, r)) && !rockAt(c, r, SKY) && !someoneAt(c, r, p) && !plannedAt(c, r);
+  return (isGrass(c, r) || swimsAt(c, r) || climbsAt(c, r)) && !rockAt(c, r, SKY) && !someoneAt(c, r, p) && !plannedAt(c, r);
 }
 function canRoot(c, r, gardener) {
   // Bamboo can grow here: clear grass, with nobody and none of the things anywhere in the whole column, for the roots fill it
@@ -5868,13 +5865,13 @@ function roomToWalk(from, shut) {
   return n;
 }
 function leavesItFair(c, r) {
-  // May bamboo grow here, as far as the others are concerned? It never shuts your wombat, Harry, or the AI wombat in, it leaves them enough
+  // May bamboo grow here, as far as the others are concerned? It never shuts your wombat or Harry in, it leaves them enough
   // of the yard, and everything on the list stays within reach. (What is behind the fence it can fetch over a ramp.)
   const reach = withinReach(c, r), open = columnsOf(reach), floor = COLS * ROWS;
-  if (open.size < MIN_YARD || [harry, ...pigs, wombat].some(o => !open.has(o.r * COLS + o.c) && !claimedAt(o.c, o.r))) return false;
+  if (open.size < MIN_YARD || [harry, wombat].some(o => !open.has(o.r * COLS + o.c) && !claimedAt(o.c, o.r))) return false;
   // Nor may it leave them only a scrap of grass, between the bamboo and a building
   const shut = (cc, rr) => cc === c && rr === r;
-  if ([harry, ...pigs].some(o => { const room = roomToWalk(o, shut); return room < 12 && room < roomToWalk(o, () => false) - 1; })) return false;
+  if ([harry].some(o => { const room = roomToWalk(o, shut); return room < 12 && room < roomToWalk(o, () => false) - 1; })) return false;
   return items.every(i => {
     if (i.delivered || i.stolen || i === carriedItem || i === pouchItem || !isWanted(i.type) || !open.has(i.r * COLS + i.c)) return true;
     if (!i.inTree) return reach[i.l * floor + i.r * COLS + i.c] === 1;
@@ -5931,7 +5928,7 @@ function throwOut() {
 // Their fences. Like in the old game of Qix, they run one from edge to edge, or to bamboo that is there already, and own what is behind it
 function planFence() {
   // Out of a number of ways across the yard, the one that wins the most land for every plant
-  const all = COLS * ROWS, cost = new Uint8Array(all), people = [harry, ...pigs, wombat].filter(o => !claimedAt(o.c, o.r) && !rootedAt(o.c, o.r)).map(o => o.r * COLS + o.c), start0 = homeOf(), home = start0.r * COLS + start0.c;
+  const all = COLS * ROWS, cost = new Uint8Array(all), people = [harry, wombat].filter(o => !claimedAt(o.c, o.r) && !rootedAt(o.c, o.r)).map(o => o.r * COLS + o.c), start0 = homeOf(), home = start0.r * COLS + start0.c;
   const start = [], NO = 255;
   for (let k = 0; k < all; k++) {
     const c = k % COLS, r = Math.floor(k / COLS);
@@ -5986,7 +5983,7 @@ function planFence() {
 const SECTION = 3; // so many cells wide and long
 function planSection() {
   // Once they have some land they add to it square by square: a piece of the yard right next to it, with bamboo round it where there is none yet
-  const people = [harry, ...pigs, wombat], known = new Map(), theirs = (c, r) => claimedAt(c, r) || rootedAt(c, r), outside = (c, r) => c < 0 || c >= COLS || r < 0 || r >= ROWS;
+  const people = [harry, wombat], known = new Map(), theirs = (c, r) => claimedAt(c, r) || rootedAt(c, r), outside = (c, r) => c < 0 || c >= COLS || r < 0 || r >= ROWS;
   const fits = (c, r) => { // looked at only once
     const k = r * COLS + c;
     if (!known.has(k)) known.set(k, canRoot(c, r, pandas.find(p => p.c === c && p.r === r)));
@@ -6140,7 +6137,7 @@ function updatePandas(dt) {
     p.fed -= dt;
     p.sown -= dt;
     const afloat = swimsAt(p.c, p.r);
-    if (!isGrass(p.c, p.r) && !afloat) { dropJob(p); leapToSafety(p, (c, r) => pandaMay(p, c, r)); }
+    if (!isGrass(p.c, p.r) && !afloat && !climbsAt(p.c, p.r)) { dropJob(p); leapToSafety(p, (c, r) => pandaMay(p, c, r)); }
     if (afloat && p.job && p.job.c === p.c && p.job.r === p.r && !p.job.reclaim) dropJob(p); // the water has come to where it was busy
     walkAnimal(p);
     holdLogInMouth(p);
@@ -6157,7 +6154,7 @@ function updatePandas(dt) {
     if (someoneAt(p.c, p.r, p) || shovedInto(p)) stepAside(p);
     else if (p.wait > 0) p.wait -= dt;
     else if (p.baby) tagAlong(p, dt);
-    else if (frameCount % 20 === 0 && !p.log && !(p.job && (p.job.bury || p.job.cube)) && lookRound(p)) continue;
+    else if (frameCount % 20 === 0 && !p.log && !(p.job && (p.job.bury || p.job.cube || p.job.rob)) && lookRound(p)) continue;
     else if (meetWait <= 0 && b && !hadBaby && (p === a || p === b) && !a.away && !b.away) seek(p, p === a ? b : a);
     else if (p.job) workOn(p, dt);
     else if (!leaveIsland(p)) startJob(p, chooseJob(p));
@@ -6292,12 +6289,12 @@ function chooseJob(p) {
     if (job) return job;
     p.sown = 5;
   }
-  p.rested = !p.rested && Math.random() < 0.5 && !rootedAt(p.c, p.r) && !swimsAt(p.c, p.r);
+  p.rested = !p.rested && Math.random() < 0.5 && !rootedAt(p.c, p.r) && !swimsAt(p.c, p.r) && !climbsAt(p.c, p.r);
   return p.rested ? { c: p.c, r: p.r, sit: true, time: 3 + Math.random() * 4 } : planStroll(p);
 }
 function swimsAt(c, r) { return wetAt(c, r, SURFACE) && !bridgeAt(c, r) && !boulderOccupies(c, r, SURFACE) && !houseAt(c, r, SKY); }
-function pandaStays(p, c, r) { return pandaMay(p, c, r) && !swimsAt(c, r); } // it swims to get somewhere. Everything else it does on dry land
-function cellsNear(p) { return [...cellsRound(p, (c, r) => pandaMay(p, c, r), 8)].slice(1).filter(s => !swimsAt(s.c, s.r)); }
+function pandaStays(p, c, r) { return pandaMay(p, c, r) && !swimsAt(c, r) && !climbsAt(c, r); } // it swims to get somewhere. Everything else it does on dry land
+function cellsNear(p) { return [...cellsRound(p, (c, r) => pandaMay(p, c, r), 8)].slice(1).filter(s => !swimsAt(s.c, s.r) && !climbsAt(s.c, s.r)); }
 function pandaAvoids(c, r) { return cluttered(c, r) || !!pileAt(c, r); } // not bamboo: they walk through that as if it wasn't there
 function planStroll(p) {
   const spot = anyOf(cellsNear(p).filter(s => !avoidable(s.c, s.r)));
@@ -6335,6 +6332,7 @@ function puffDirt(x, z, count) {
 }
 function workOn(p, dt) {
   const job = p.job;
+  if (job.rob) return robOn(p, dt);
   if (job.bury) return buryOn(p, dt);
   if (job.cube) return pushOn(p);
   if (p.c !== job.c || p.r !== job.r) return goTo(p, job) || tryAgain(p);
@@ -6362,9 +6360,40 @@ function workOn(p, dt) {
 
 // Burying. What has been lying on the grass for a while a panda drags to an open hole, drops it in, and scrapes earth over it.
 const FOUND_AFTER = 8; // seconds
+function planRob(p) {
+  // With land of its own a panda also takes things from the pigs: from one that is carrying something, or out of a castle or a shed
+  if (!claimed.size || p.baby || p.robWait > frameCount) return null;
+  p.robWait = frameCount + (15 + Math.random() * 25) * 60;
+  const pig = pigs.filter(q => q.loot && !(q.loot.safe > frameCount) && aiDistance(q, p) < 12).sort((a, b) => aiDistance(a, p) - aiDistance(b, p))[0];
+  if (pig) return { rob: pig, item: pig.loot, until: frameCount + 15 * 60 };
+  if (Math.random() < 0.6) return null;
+  // Up on the tower where it is, or for a shed or a home just next to it
+  const goals = houses.filter(h => h.l === SKY).flatMap(h => stashOf(h).flatMap((item, i) => item.safe > frameCount ? [] : h.kind === 'castle' ? [{ ...towerOf(h, i), h, item }] :
+    ringRound(Array.from({ length: h.cells ** 2 }, (_, i) => ({ c: h.c + i % h.cells, r: h.r + Math.floor(i / h.cells) }))).filter(s => pandaStays(p, s.c, s.r)).map(s => ({ ...s, h, item }))));
+  const way = goals.length && wayTo(p, goals, (c, r) => pandaMay(p, c, r));
+  if (way) return { rob: way.goal.h, item: way.goal.item, seat: { c: way.goal.c, r: way.goal.r }, until: frameCount + 60 * 60 };
+  return null;
+}
+function robOn(p, dt) {
+  const { rob, item, seat, until } = p.job;
+  if (frameCount > until || (seat ? item.house !== rob : rob.loot !== item)) return dropJob(p);
+  if (seat ? p.c !== seat.c || p.r !== seat.r : aiDistance(p, rob) > 1) return goTo(p, seat ? { ...seat, pace: 1.9 } : { c: rob.c, r: rob.r, pace: 2.4 }) || tryAgain(p);
+  if (seat && (p.job.left = (p.job.left === undefined ? 2 : p.job.left) - dt) > 0) return;
+  if (seat) item.house = null; else rob.loot = null;
+  Object.assign(item, { stolen: false, c: p.c, r: p.r, l: SKY, lain: 99, freed: 0, safe: frameCount + 20 * 60, house: null });
+  item.mesh.scale.setScalar(1);
+  item.mesh.visible = true;
+  sfx('steal');
+  showMessage('A panda stole ' + ITEM_CATALOG[item.type].name + (seat ? ' out of the pigs\' ' + rob.kind + '!' : ' from a pig!'));
+  dropJob(p);
+  p.holding = item; // and off with it
+  item.stolen = true;
+  const home = planBurial(p, item);
+  if (home) startJob(p, home); else dropLoot(p);
+}
 function lookRound(p) {
   // It leaves whatever it is doing for that
-  const job = planBurial(p);
+  const job = planBurial(p) || planRob(p);
   if (job) startJob(p, job);
   return !!job;
 }
@@ -6374,10 +6403,10 @@ function graveAt(c, r) {
   while (!hasFooting(c, r, l)) l++;
   return l < BEDROCK_LAYER && tileAt(c, r, l) === AIR && !boulderOccupies(c, r, l) && !rockAt(c, r, l) && !poopIn(c, r, l).length && !draggedThrough(c, r, l) ? l : 0;
 }
-function planBurial(p) {
-  const lying = items.filter(i => i.lain > FOUND_AFTER && isLoose(i) && i.found && i.l === SKY && !claimedAt(i.c, i.r) && aiDistance(i, wombat) > 2 && !pandas.some(q => q.job && q.job.bury === i));
+function planBurial(p, mine) { // mine: something that it has in its mouth already
+  const lying = mine ? [Object.assign(mine, { c: p.c, r: p.r })] : items.filter(i => i.lain > FOUND_AFTER && isLoose(i) && i.found && i.l === SKY && !claimedAt(i.c, i.r) && aiDistance(i, wombat) > 2 && !pandas.some(q => q.job && q.job.bury === i));
   if (!lying.length) return null;
-  const open = (c, r) => pandaMay(p, c, r), way = wayTo(p, lying, open);
+  const open = (c, r) => pandaMay(p, c, r), way = mine ? { goal: mine } : wayTo(p, lying, open);
   if (!way) return null;
   // Home with it, once they have some land. Before that it goes into a hole
   if (claimed.size) {
@@ -7673,7 +7702,7 @@ function roomRound(c, r) {
 }
 function keepsWaysOpen(c, r) {
   const shut = (cc, rr) => cc === c && rr === r;
-  return [harry, ...pigs].every(o => o.l !== SKY || o.c === c && o.r === r || roomToWalk(o, shut) >= roomToWalk(o, () => false) - 1);
+  return [harry].every(o => o.l !== SKY || o.c === c && o.r === r || roomToWalk(o, shut) >= roomToWalk(o, () => false) - 1);
 }
 function squirrelJob(q) {
   const open = (c, r) => squirrelMay(q, c, r), now = frameCount, shy = key => (q.shy.get(key) || 0) > now;
@@ -7987,7 +8016,8 @@ function emptyHouse(h, why) {
   if (out.length) showMessage(why + ' ' + out.join(', '));
 }
 function stashSpot(h, i) {
-  // Next to each other on the floor, and more on top. In a castle they stand in the yard round the keep
+  // Next to each other on the floor, and more on top. In a castle they are up on the towers, for everybody to see
+  if (h.kind === 'castle') { const t = towerOf(h, i), half = (h.cells - 1) / 2; return new THREE.Vector3((t.c - h.c - half) * BLOCK, h.tops[0] + Math.floor(i / 4) * 0.9, (t.r - h.r - half) * BLOCK); }
   const out = [0.45, 1.2, 2.5][h.cells - 2], turn = i * Math.PI / 2;
   return new THREE.Vector3(Math.sin(turn) * out, 0.02 + Math.floor(i / 4) * 0.9, Math.cos(turn) * out);
 }
@@ -8008,7 +8038,10 @@ function raiseHouse({ kind, c, r, slots }) {
   }
   scene.add(mesh);
   for (const pig of pigs) if (pig.c >= c && pig.c < c + cells && pig.r >= r && pig.r < r + cells) Object.assign(pig, nearestOpenGround(pig.c, pig.r, (cc, rr) => isOpenGround(cc, rr) && !(cc >= c && cc < c + cells && rr >= r && rr < r + cells) && !someoneAt(cc, rr, pig))); // out at the door
-  houses.push({ kind, c, r, cells, tall, l: SKY, mesh, holes: 0 });
+  const tops = Array.from({ length: cells ** 2 }, () => 0); // how high it is above each of its cells
+  for (const s of slots) { const i = (s.r - r) * cells + s.c - c; tops[i] = Math.max(tops[i], (s.row + 1) * BRICK); }
+  houses.push({ kind, c, r, cells, tall, l: SKY, mesh, holes: 0, tops, levels: 0, bricks: 0 });
+  if (kind === 'castle') callPigs(houses[houses.length - 1]);
 }
 
 function updatePhysics() {
@@ -8123,14 +8156,14 @@ function aiMoveToward(tc, tr) {
   // One step of the shortest way there, round trees, rocks, boulders, and pits
   // Not over the place where they are building, or one of them would be walled in there
   const { build } = aiWombat, site = aiWombat.state === 'build' && build && !build.slots.some(s => s.c === aiWombat.c && s.r === aiWombat.r) ? new Set(build.slots.map(s => s.r * COLS + s.c)) : null;
-  const open = site ? (c, r) => isOpenGround(c, r) && !site.has(r * COLS + c) : isOpenGround;
+  const open = site ? (c, r) => isOpenGround(c, r) && !site.has(r * COLS + c) : aiWombat.home || aiWombat.loot || aiWombat.state === 'cross' || !isOpenGround(aiWombat.c, aiWombat.r) ? pigMay : isOpenGround;
   const step = stepRoundClutter(aiWombat, tc, tr, open);
   if (!step) return false;
   const c = aiWombat.c + step[0], r = aiWombat.r + step[1];
   if (!isPassable(c, r, SKY) || !hasFooting(c, r, SKY)) return false; // it is going there to look in, not to fall in
-  if (pigs.some(q => q !== aiWombat && q.c === c && q.r === r) && Math.random() < 0.9) { aiWombat.thinkTimer = 0.25; return true; } // they let each other by
+  if (pigs.some(q => q !== aiWombat && q.c === c && q.r === r) && Math.random() < 0.8) { aiWombat.thinkTimer = 0.25; return true; } // they let each other by
   if (someoneAt(c, r, aiWombat) && !pigs.some(q => q !== aiWombat && q.c === c && q.r === r)) { // right in its only way: with a rock to put away it waits, and squeezes past in the end, but nothing else is worth that
-    if (aiWombat.state !== 'fetch' && aiWombat.state !== 'deliver') return false;
+    if (aiWombat.state !== 'fetch' && aiWombat.state !== 'deliver' && aiWombat.state !== 'store' && aiWombat.state !== 'cross') return false;
     if (Math.random() < 0.8) return true;
   }
   Object.assign(aiWombat, { c, r, facing: FACING_DIRS.findIndex(d => d.c === step[0] && d.r === step[1]) });
@@ -8213,7 +8246,6 @@ function aiPushHarry(fd) {
 // What the AI wombat builds when it is bored: a little pyramid, or a wall round Harry to trap him.
 // Both are made of ordinary dirt cubes that have a fixed place (a slot) in their cell. As soon as
 // your wombat walks in, or a rock is pushed in, they fall apart into loose cubes (knockDown).
-const PIGS = 3;
 const MAX_PYRAMIDS = 3; // standing at the same time
 function pyramidSlots(c, r) {
   const slots = [];
@@ -8364,13 +8396,12 @@ function planBuild() {
 }
 function beingWalledIn() {
   // Harry stops to watch while a wall goes up around him
-  const b = aiWombat.build;
-  return !!b && b.kind === 'wall' && b.c === harry.c && b.r === harry.r;
+  return leaders().some(({ build: b }) => b && b.kind === 'wall' && b.c === harry.c && b.r === harry.r);
 }
 function stopBuilding() {
-  // All of them
-  if (aiWombat.build && aiWombat.build.load) { aiWombat.unfinished = aiWombat.build; pigs[0].boredom = 6; }
-  for (const pig of pigs) if (pig.state === 'build') putDownDirt(pig);
+  // The whole team
+  if (aiWombat.build && aiWombat.build.load) { aiWombat.unfinished = aiWombat.build; (aiWombat.lead || aiWombat).boredom = 6; }
+  for (const pig of teamOf(aiWombat)) if (pig.state === 'build') putDownDirt(pig);
   aiWombat.build = null;
 }
 function putDownDirt(pig) {
@@ -8385,15 +8416,22 @@ function leaveBuilding() {
   if (aiWombat.state !== 'build') return;
   putDownDirt(aiWombat);
   aiWombat.strayed = frameCount + 8 * 60;
-  if (!pigs.some(q => q.state === 'build')) stopBuilding();
+  if (!teamOf(aiWombat).some(q => q.state === 'build')) stopBuilding();
 }
 function knockDown(c, r) {
   let house = false;
   for (const q of dirtCubes) if (q.slot && q.slot.c === c && q.slot.r === r) { house = house || !!q.slot.look; loosen(q); }
   builtCells.delete(r * COLS + c);
   // So much for that. It is no longer in the mood for something big, and starts smaller again
-  if (house) Object.assign(aiWombat, { ambition: Math.max(0, Math.floor(aiWombat.ambition) - 1), unfinished: null, boredom: 0 });
-  if (aiWombat.build && aiWombat.build.slots.some(s => s.c === c && s.r === r)) stopBuilding();
+  const lead = aiWombat;
+  for (const q of leaders()) {
+    const has = b => b && b.slots.some(s => s.c === c && s.r === r);
+    if (house && (has(q.build) || has(q.unfinished))) Object.assign(q, { ambition: Math.max(0, Math.floor(q.ambition) - 1), boredom: 0 });
+    aiWombat = q;
+    if (has(q.build)) stopBuilding();
+    if (house && has(q.unfinished)) q.unfinished = null;
+  }
+  aiWombat = lead;
   spawnParticles(c, r, SKY, 0x8f6b45, 14);
   sfx('dig');
 }
@@ -8407,13 +8445,13 @@ function buildOn() {
     else raiseHouse(b), w.ambition = Math.max(w.ambition, BUILDINGS.findIndex(plan => plan.kind === b.kind) + 2);
     stopBuilding();
     w.unfinished = null;
-    pigs[0].boredom = 0;
+    (w.lead || w).boredom = 0;
     return;
   }
   const { c, r } = next[0], gone = b.kind === 'wall' && !(harry.state === 'present' && harry.l === SKY && harry.c === b.c && harry.r === b.r);
   if (gone || !solidAt(c, r, SURFACE) || itemAt(c, r, SKY) || itemAt(c, r, SURFACE)) return stopBuilding();
   if (!w.load.length) {
-    const need = Math.min(b.load || 4, next.length - pigs.reduce((n, q) => n + (q !== w && q.state === 'build' ? q.load.length : 0), 0));
+    const need = Math.min(b.load || 4, next.length - teamOf(w).reduce((n, q) => n + (q !== w && q.state === 'build' ? q.load.length : 0), 0));
     if (need <= 0) { // the others have all that is still missing. It gets out of the way
       w.thinkTimer = 0.4;
       const off = b.slots.some(s => aiDistance(s, w) <= 1) && nearestOpenGround(w.c, w.r, (cc, rr) => isOpenGround(cc, rr) && !someoneAt(cc, rr, w) && !b.slots.some(s => aiDistance(s, { c: cc, r: rr }) <= 1));
@@ -8469,25 +8507,28 @@ function buildOn() {
 // Its collection
 function wantsPrize(i) {
   // Lying on the grass for a few seconds, or stuck in a tree, and not right next to your wombat or Harry
-  return items.includes(i) && !i.stolen && !i.delivered && !(i.freed > 0) && aiDistance(i, wombat) > 2 && !claimedAt(i.c, i.r) &&
-    (i.inTree || isLoose(i) && i.found && i.l === SKY && i.lain > 4);
+  // Those from a castle also want what is on panda land, or what a panda is just carrying off
+  if (!items.includes(i) || i.delivered || i.freed > 0 || aiDistance(i, wombat) <= 2 || claimedAt(i.c, i.r) && !aiWombat.home) return false;
+  if (i.stolen) return !!aiWombat.home && !(i.safe > frameCount) && pandas.some(p => p.holding === i);
+  return i.inTree || isLoose(i) && i.found && i.l === SKY && i.lain > 4;
 }
 function besideTrunk(i) {
-  const near = (c, r) => isOpenGround(c, r) && Math.hypot(c - i.c, r - i.r) <= 2.3;
-  const way = [...cellsRound(aiWombat, isOpenGround)].find(p => near(p.c, p.r));
+  const near = (c, r) => pigMay(c, r) && Math.hypot(c - i.c, r - i.r) <= 2.3;
+  const way = [...cellsRound(aiWombat, pigMay)].find(p => near(p.c, p.r));
   return way || null;
 }
 function nearestStore() {
   // The building that it can get to first, and the cell next to it. Never one that your wombat could not get the things out of again
-  for (const { c, r } of cellsRound(aiWombat, isOpenGround)) for (const d of FACING_DIRS) {
+  const known = new Map(), good = h => { if (!known.has(h)) known.set(h, h.l === SKY && canSink(h)); return known.get(h); }, { home } = aiWombat;
+  for (const own of home && good(home) ? [true, false] : [false]) for (const { c, r } of cellsRound(aiWombat, pigMay)) for (const d of FACING_DIRS) {
     const h = houseAt(c + d.c, r + d.r, SKY);
-    if (h && h.l === SKY && canSink(h)) return { h, seat: { c, r } };
+    if (h && (!own || h === home) && good(h)) return { h, seat: { c, r } };
   }
   return null;
 }
 function findPrize() {
-  if (aiWombat.loot || !houses.some(h => h.l === SKY && h.kind === 'castle')) return null; // it only goes out looking for things once it lives in a castle
-  const list = items.filter(wantsPrize);
+  if (aiWombat.loot || !aiWombat.home) return null; // only those that live in a castle go out looking for things
+  const list = items.filter(i => wantsPrize(i) && !pigs.some(q => q !== aiWombat && q.prize === i));
   if (!list.length || !nearestStore()) return null;
   return list.reduce((best, i) => aiDistance(i, aiWombat) < aiDistance(best, aiWombat) ? i : best);
 }
@@ -8512,25 +8553,292 @@ function digUp() {
   if (item) takeLoot(item, 'dug up');
 }
 
+// ---- Teams of pigs ----
+// Pigs work in threes. With every castle come six more: three that live in it, look after it, and fill it with things, and three that go and
+// build something else. What a team is up to is kept by its leader, and the other two read it there.
+const MAX_PIGS = 21;
+let pigsToCome = [], sleepers = []; // the ones that are asleep in their castle are out of the game for that time
+function teamOf(w) { const lead = w.lead || w; return pigs.filter(q => (q.lead || q) === lead); }
+function leaders() { return [...new Set(pigs.map(q => q.lead || q))]; }
+function addPig(lead, n, c, r, home = null) {
+  const pig = {
+    ...nearestOpenGround(c, r, (c, r) => isOpenGround(c, r) && !someoneAt(c, r)) || randomOpenGround(wombat, harry), l: SKY, facing: 0,
+    grip: true, // it never falls: it goes round pits, and hangs on if one opens under it
+    mesh: createWombatMesh(0, 1 - n * 0.09, true), state: 'idle', thinkTimer: n * 0.5,
+    rock: null, // the one that it is fetching, or has on its back
+    drop: null, // and where to
+    targetHole: null, mischiefSteps: 0, boredom: 4,
+    loot: null, // a thing of Harry's that it is carrying home
+    prize: null, // and the one that it is after
+    log: null,
+    load: []     // what it has on its back: dirt cubes, or that rock
+  };
+  const shared = {
+    build: null, // what the team is building: { kind, c, r, slots }
+    unfinished: null, // a big one that it had to leave
+    ambition: 0, // 0: pyramids, 1: a shed, 2: a home, 3: a castle
+    home, // the castle that it looks after
+    cross: null, // a bridge or a ramp that it needs: { what, c, r, i }
+    crossWait: 0
+  };
+  if (lead) {
+    pig.lead = lead;
+    for (const key in shared) Object.defineProperty(pig, key, { get: () => lead[key], set: v => { lead[key] = v; } });
+  } else Object.assign(pig, shared);
+  pig.mesh.position.set(worldX(pig.c), getFloorY(pig.c, pig.r, pig.l), worldZ(pig.r));
+  scene.add(pig.mesh);
+  pigs.push(pig);
+  return pig;
+}
+function clearPigs() {
+  for (const pig of [...pigs, ...sleepers]) {
+    if (pig.logMesh) scene.remove(pig.logMesh);
+    [pig, ...pig.load].forEach(q => discard(q.mesh));
+  }
+  pigs = []; sleepers = []; pigsToCome = [];
+}
+function callPigs(house) {
+  // They come one after the other
+  if (pigs.length + sleepers.length + pigsToCome.length + 6 > MAX_PIGS) return;
+  for (const home of [house, null]) { const team = { lead: null, home }; for (let n = 0; n < 3; n++) pigsToCome.push({ team, n, house }); }
+  showMessage('Six more pigs have come to the castle! Three of them live there now');
+}
+function updateTeams(dt) {
+  if (pigsToCome.length && frameCount % 40 === 0) {
+    const { team, n, house } = pigsToCome.shift(), pig = addPig(team.lead, n, house.c + house.cells / 2, house.r + house.cells + 1, team.home);
+    if (!team.lead) { team.lead = pig; pig.ambition = 1; }
+  }
+  for (const lead of leaders()) if (lead.home && !(houses.includes(lead.home) && lead.home.l === SKY)) lead.home = null; // it sank, or was torn down: they go back to building
+  for (const pig of sleepers.slice()) {
+    if ((pig.nap -= dt) > 0 && pig.home) continue;
+    if (someoneAt(pig.c, pig.r)) Object.assign(pig, nearestOpenGround(pig.c, pig.r, (c, r) => isOpenGround(c, r) && !someoneAt(c, r)));
+    sleepers = sleepers.filter(q => q !== pig);
+    pig.state = 'idle';
+    pig.mesh.position.set(worldX(pig.c), getFloorY(pig.c, pig.r, SKY), worldZ(pig.r));
+    scene.add(pig.mesh);
+    pigs.push(pig);
+  }
+}
+function pigMay(c, r) {
+  // On the open grass, and over a ramp also onto panda land
+  return isOpenGround(c, r) || isGrass(c, r) && (rootedAt(c, r) ? crossedAt(c, r) : claimedAt(c, r));
+}
+function castleSeat(h) {
+  // A place beside its castle that it can walk to
+  for (const s of cellsRound(aiWombat, pigMay)) if (isOpenGround(s.c, s.r) && FACING_DIRS.some(d => houseAt(s.c + d.c, s.r + d.r, SKY) === h) && !someoneAt(s.c, s.r, aiWombat)) return s;
+  return null;
+}
+function logForPigs() {
+  const has = p => !p.mine && !(p.dam && p.kinds.length < 2);
+  for (const s of cellsRound(aiWombat, pigMay)) for (const o of besideCells(s.c, s.r)) { const p = pileAt(o.c, o.r); if (p && has(p)) return { p, seat: s }; }
+  return null;
+}
+function planCross(goals) {
+  // The easiest way there, if it could put a bridge or a ramp wherever it needs one. The first of those is what the team works on
+  const w = aiWombat;
+  if (w.cross) return true;
+  if (w.crossWait > frameCount || !logForPigs()) return false;
+  const want = new Set(goals.map(g => g.r * COLS + g.c)), far = new Float64Array(COLS * ROWS).fill(Infinity), back = new Int32Array(COLS * ROWS).fill(-1), start = w.r * COLS + w.c, rounds = [[start]];
+  far[start] = 0;
+  let end = -1;
+  for (let d = 0; d < rounds.length && d < 160 && end < 0; d++) for (const k of rounds[d] || []) {
+    if (far[k] !== d) continue;
+    if (want.has(k)) { end = k; break; }
+    const c = k % COLS, r = Math.floor(k / COLS);
+    for (const e of FACING_DIRS) {
+      const cc = c + e.c, rr = r + e.r, j = rr * COLS + cc;
+      if (cc < 0 || cc >= COLS || rr < 0 || rr >= ROWS) continue;
+      const cost = pigMay(cc, rr) || want.has(j) ? 1 : rootedAt(cc, rr) ? holdsRamp(c, r) ? 30 : 0 : tileAt(cc, rr, SURFACE) === AIR && !boulderOccupies(cc, rr, SURFACE) && !houseAt(cc, rr, SKY) && !shaftZone(cc, rr) ? 25 : isGrass(cc, rr) ? 1 : 0;
+      if (!cost || d + cost >= far[j]) continue;
+      far[j] = d + cost; back[j] = k;
+      (rounds[far[j]] = rounds[far[j]] || []).push(j);
+    }
+  }
+  w.crossWait = frameCount + 20 * 60;
+  if (end < 0) return false;
+  const path = [];
+  for (let k = end; k >= 0; k = back[k]) path.unshift({ c: k % COLS, r: Math.floor(k / COLS) });
+  const at = path.findIndex((s, i) => i && !want.has(s.r * COLS + s.c) && !pigMay(s.c, s.r) && (rootedAt(s.c, s.r) || !solidAt(s.c, s.r, SURFACE)));
+  if (at < 0) return false;
+  const s = path[at], from = path[at - 1];
+  w.cross = rootedAt(s.c, s.r) ? { what: 'ramp', c: from.c, r: from.r, i: FACING_DIRS.findIndex(d => d.c === s.c - from.c && d.r === s.r - from.r) } : { what: 'bridge', c: s.c, r: s.r };
+  w.cross.until = frameCount + 90 * 60;
+  return true;
+}
+function crossOn() {
+  // One bit of work on it: fetch a log, bring it, and lay it down
+  const w = aiWombat, { cross } = w, quit = () => { if (cross) w.cross = null; dropPigLog(w); w.state = 'idle'; };
+  if (!cross) return quit();
+  const d = cross.what === 'ramp' && FACING_DIRS[cross.i], o = d ? ramps.get(rampKey(cross.c, cross.r, cross.i)) : spanAt(cross.c, cross.r);
+  if (frameCount > cross.until || (d ? !rootedAt(cross.c + d.c, cross.r + d.r) || !o && !holdsRamp(cross.c, cross.r) || o && !polesMissing(o) : solidAt(cross.c, cross.r, SURFACE) || o && polesIn(o) >= POLES)) return quit();
+  if (!w.log) {
+    const from = logForPigs();
+    if (!from) return quit();
+    if (aiDistance(from.seat, w)) { if (!aiMoveToward(from.seat.c, from.seat.r)) quit(); return; }
+    w.log = from.p.kinds.includes('wood') ? takeKind(from.p, 'wood') : takeFromPile(from.p);
+    sfx('pickup');
+    w.thinkTimer = 0.4;
+    return;
+  }
+  if (aiDistance(cross, w) > 1) {
+    const seat = [...cellsRound(w, pigMay)].find(s => aiDistance(s, cross) === 1);
+    if (!seat || !aiMoveToward(seat.c, seat.r)) quit();
+    return;
+  }
+  const kind = w.log, done = d ? !polesMissing(addToRamp(cross.c, cross.r, cross.i, kind)) : polesIn(addToSpan(cross.c, cross.r, kind, w.c === cross.c ? Math.PI / 2 : 0)) >= POLES;
+  const built = d ? ramps.get(rampKey(cross.c, cross.r, cross.i)) : spanAt(cross.c, cross.r);
+  built.fresh = frameCount + 60 * 60;
+  w.log = null;
+  w.thinkTimer = 0.4;
+  sfx('drop');
+  if (done) { showMessage('The pigs built a ' + cross.what); w.crossWait = 0; quit(); }
+}
+function takeKind(p, kind) { p.kinds.push(...p.kinds.splice(p.kinds.lastIndexOf(kind), 1)); return takeFromPile(p); }
+function dropPigLog(w) {
+  if (!w.log) return;
+  const spot = nearestOpenGround(w.c, w.r, (c, r) => isGrass(c, r) && solidAt(c, r, SURFACE) && !rootedAt(c, r) && !someoneAt(c, r) && !cluttered(c, r) && !pileAt(c, r) && !hasRamp(c, r) && !inStream(c, r));
+  if (spot) addPile(spot.c, spot.r, w.log);
+  w.log = null;
+}
+function carryPigLog(w) {
+  if (w.logMesh && w.logMesh.kind !== w.log) { scene.remove(w.logMesh); w.logMesh = null; }
+  if (!w.log) return;
+  if (!w.logMesh) { w.logMesh = createLog(w.log); w.logMesh.kind = w.log; w.logMesh.scale.setScalar(0.8); scene.add(w.logMesh); }
+  putOnBack(w, w.logMesh, 0, 0.22, -0.1);
+  w.logMesh.quaternion.copy(w.mesh.quaternion);
+}
+function brokenUnder(h) {
+  // Ground that somebody has dug away under a castle, and that can be put back without shutting anybody in
+  if (Math.hypot(wombat.c - h.c - h.cells / 2, wombat.r - h.r - h.cells / 2) < h.cells / 2 + 4) return null; // with your wombat about they don't dare
+  const l = h.l + 1;
+  for (let i = 0; i < h.cells ** 2; i++) {
+    const c = h.c + i % h.cells, r = h.r + Math.floor(i / h.cells);
+    if (tileAt(c, r, l) === AIR && !wetAt(c, r, l) && !occupiedByCharacter(c, r, l) && !rockAt(c, r, l) && !poopIn(c, r, l).length && !items.some(o => isLoose(o) && o.c === c && o.r === r && o.l === l)) return { c, r, l };
+  }
+  return null;
+}
+function keepHouse() {
+  // What the three in a castle do when there is nothing to fetch. true: it has something to do
+  const w = aiWombat, h = w.home;
+  if (!(h.mendAt > frameCount) && !teamOf(w).some(q => q.state === 'mend') && brokenUnder(h)) { w.state = 'mend'; w.thinkTimer = 0; return true; }
+  if (h.kind === 'castle' && h.levels < MAX_LEVELS && !w.loot && !w.log && !w.load.length && Math.random() < 0.3) { w.state = 'raise'; w.thinkTimer = 0; return true; }
+  const seat = Math.random() < 0.5 && castleSeat(h);
+  if (!seat) return false;
+  if (seat.steps > 4) { aiMoveToward(seat.c, seat.r); w.thinkTimer = 0.1; return true; }
+  if (!seat.steps && Math.random() < 0.15 && !w.loot && !w.log && !w.load.length && teamOf(w).length > 1 && w !== pigs[0]) { // in for a nap
+    w.nap = 10 + Math.random() * 15;
+    scene.remove(w.mesh);
+    pigs = pigs.filter(q => q !== w);
+    sleepers.push(w);
+    return true;
+  }
+  return false;
+}
+function mendOn() {
+  const w = aiWombat, h = w.home, hole = h && brokenUnder(h), seat = hole && castleSeat(h);
+  if (!seat) { w.state = 'idle'; return; }
+  if (seat.steps) { if (!aiMoveToward(seat.c, seat.r)) w.state = 'idle'; return; }
+  w.facing = FACING_DIRS.findIndex(d => houseAt(w.c + d.c, w.r + d.r, SKY) === h);
+  if ((w.mending = (w.mending || 0) + 1) < 8) { sprayDirt(w); w.thinkTimer = 0.4; return; }
+  w.mending = 0;
+  setTile(hole.c, hole.r, hole.l, DIRT);
+  const inside = q => q.c === hole.c && q.r === hole.r && q.l === hole.l;
+  dirtCubes.filter(inside).forEach(q => scene.remove(q.mesh));
+  dirtCubes = dirtCubes.filter(q => !inside(q));
+  h.mendAt = frameCount + 5 * 60;
+  w.state = 'idle';
+  sfx('dig');
+  if (!mendOn.told) { mendOn.told = true; showMessage('The pigs are filling in the ground under their castle again'); }
+}
+function robPanda(p) {
+  // A pig next to a panda that is carrying something
+  const item = p.holding, name = ITEM_CATALOG[item.type].name;
+  stepAside(p); // lets go of it
+  item.safe = frameCount + 20 * 60;
+  takeLoot(item, 'stole');
+  showMessage('A pig stole ' + name + ' from a panda!');
+}
+
+const MAX_LEVELS = 3, LEVEL_BRICKS = 48; // that a castle can get on top of what it is when it is finished
+function addLevel(h) {
+  // A new storey under all the others, one block high: outer walls with windows, the four towers, and the keep
+  for (const part of h.mesh.children) part.position.y += BLOCK;
+  const list = { stone: [], window: [] }, end = v => v < 2 || v > 5, rim = v => v % 7 === 0, at = new THREE.Matrix4(), mid = 7 / 2;
+  for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) {
+    if (!(end(x) && end(z)) && !((x === 3 || x === 4) && (z === 3 || z === 4)) && !rim(x) && !rim(z)) continue;
+    for (let y = 0; y < 2; y++) list[y === 1 && (rim(x) !== rim(z)) && (x + z) % 3 === 0 ? 'window' : 'stone'].push([x, y, z]);
+  }
+  for (const look in list) {
+    const bricks = new THREE.InstancedMesh(new THREE.BoxGeometry(BRICK, BRICK, BRICK), BRICK_LOOKS[look].clone(), list[look].length);
+    list[look].forEach(([x, y, z], i) => bricks.setMatrixAt(i, at.makeTranslation((x - mid) * BRICK, (y + 0.5) * BRICK, (z - mid) * BRICK)));
+    bricks.castShadow = bricks.receiveShadow = true;
+    bricks.frustumCulled = false;
+    h.mesh.add(bricks);
+  }
+  h.mesh.userData.opacity = 1;
+  h.levels++;
+  h.tall++;
+  h.bricks = 0;
+  h.tops = h.tops.map(y => y + BLOCK);
+  sfx('drop');
+  showMessage('The pigs added another level to their castle!');
+}
+function towerOf(h, i) { return { c: h.c + (i % 2) * (h.cells - 1), r: h.r + (i >> 1) % 2 * (h.cells - 1) }; } // the cell of the tower that its thing number i is on
+function raiseOn() {
+  // A load of dirt from the lawn for the next level of its castle
+  const w = aiWombat, h = w.home, stop = () => { putDownDirt(w); w.quarry = null; };
+  if (!h || h.levels >= MAX_LEVELS) return stop();
+  if (!w.load.length) {
+    if (!w.quarry) w.quarry = anyOf([...cellsRound(w, pigMay, 7)].filter(s => s.steps > 2 && isOpenGround(s.c, s.r) && solidAt(s.c, s.r, SURFACE) && !someoneAt(s.c, s.r)));
+    if (!w.quarry) return stop();
+    if (aiDistance(w.quarry, w)) { if (!aiMoveToward(w.quarry.c, w.quarry.r)) stop(); return; }
+    for (let i = 0; i < 5; i++) sprayDirt(w);
+    digUp();
+    w.quarry = null;
+    w.load = Array.from({ length: 8 }, () => ({ mesh: createDirtCube(), halfHeight: CUBE / 2, target: null, lifted: 0 }));
+    w.load.forEach(q => { scene.add(q.mesh); q.mesh.position.copy(w.mesh.position); });
+    w.thinkTimer = 0.5;
+    return;
+  }
+  const seat = castleSeat(h);
+  if (!seat) return stop();
+  if (seat.steps) { if (!aiMoveToward(seat.c, seat.r)) stop(); return; }
+  w.facing = FACING_DIRS.findIndex(d => houseAt(w.c + d.c, w.r + d.r, SKY) === h);
+  h.bricks += w.load.length;
+  w.load.forEach(q => scene.remove(q.mesh));
+  w.load = [];
+  puffDirt(worldX(w.c + FACING_DIRS[w.facing].c), worldZ(w.r + FACING_DIRS[w.facing].r), 10);
+  sfx('dig');
+  w.state = 'idle';
+  if (h.bricks >= LEVEL_BRICKS) addLevel(h);
+}
 function eachPig(work) {
   // Everything about a pig is written for aiWombat, so each of them is that for a moment
   const lead = aiWombat;
-  for (const pig of pigs) { aiWombat = pig; work(); }
-  aiWombat = lead;
+  for (const pig of pigs.slice()) { aiWombat = pig; work(); }
+  aiWombat = pigs.includes(lead) ? lead : pigs[0];
 }
 function updateAIWombat(dt) {
   if (!aiWombat.mesh) return;
 
   // Its cell was changed below: walk there. (Less than half a cell is just the ground shifting.)
   const { position } = aiWombat.mesh;
-  if (!aiWombat.moving && Math.hypot(worldX(aiWombat.c) - position.x, wombatY(aiWombat) - position.y, worldZ(aiWombat.r) - position.z) > BLOCK / 2) startWalk(aiWombat, aiWombat.build || aiWombat.prize || aiWombat.state === 'store' ? AI_BUSY_TICKS : AI_MOVE_TICKS);
+  if (!aiWombat.moving && Math.hypot(worldX(aiWombat.c) - position.x, wombatY(aiWombat) - position.y, worldZ(aiWombat.r) - position.z) > BLOCK / 2) startWalk(aiWombat, aiWombat.build || aiWombat.prize || ['store', 'cross', 'mend', 'raise'].includes(aiWombat.state) ? AI_BUSY_TICKS : AI_MOVE_TICKS);
   walkWombat(aiWombat, 0.15);
   carryAILoad();
 
+  // Behind a fence without a ramp? After a while it scrambles over
+  const pen = !isOpenGround(aiWombat.c, aiWombat.r) && (claimedAt(aiWombat.c, aiWombat.r) || rootedAt(aiWombat.c, aiWombat.r)) && !aiWombat.moving;
+  aiWombat.penned = pen && (rootedAt(aiWombat.c, aiWombat.r) ? !crossedAt(aiWombat.c, aiWombat.r) : frameCount % 60 || ![...ramps.values()].some(o => !polesMissing(o))) ? (aiWombat.penned || 0) + dt : pen ? 0 : 0;
+  if (aiWombat.penned > (rootedAt(aiWombat.c, aiWombat.r) ? 0.5 : 15)) {
+    const spot = nearestOpenGround(aiWombat.c, aiWombat.r, (c, r) => isOpenGround(c, r) && !someoneAt(c, r));
+    if (spot) Object.assign(aiWombat, spot, { penned: 0, state: 'idle' });
+    dropPigLog(aiWombat);
+  }
   // Keep the AI on sky/surface for simplicity
   if (aiWombat.l > SURFACE) aiWombat.l = SURFACE;
 
-  if (!aiWombat.lead) for (const i of items) if (i.freed > 0) i.freed -= dt;
+  if (aiWombat === pigs[0]) for (const i of items) if (i.freed > 0) i.freed -= dt;
   if (aiWombat.loot && wombat.l <= SURFACE && aiDistance(aiWombat, wombat) <= 1) { // caught
     showMessage('The pig dropped ' + ITEM_CATALOG[aiWombat.loot.type].name + '!');
     dropAILoot(25);
@@ -8554,28 +8862,33 @@ function updateAIWombat(dt) {
       break;
 
     case 'idle': {
+      if (aiWombat.load.length && !aiWombat.rock) putDownDirt(aiWombat);
       // Home with what it has found, and with a castle it goes out for more
       if (aiWombat.loot && !aiWombat.storeWait) {
         aiWombat.storeWait = 6;
         if (nearestStore()) { aiWombat.state = 'store'; aiWombat.thinkTimer = 0; break; }
+        const { home } = aiWombat; // cut off from its castle?
+        if (home && planCross([...ringRound(Array.from({ length: home.cells ** 2 }, (_, i) => ({ c: home.c + i % home.cells, r: home.r + Math.floor(i / home.cells) })))].filter(s => isOpenGround(s.c, s.r)))) { aiWombat.state = 'cross'; aiWombat.thinkTimer = 0; break; }
       }
       if (aiWombat.build && !(aiWombat.strayed > frameCount)) { aiWombat.state = 'build'; aiWombat.cube = null; aiWombat.thinkTimer = 0; break; } // they all help
+      if (aiWombat.cross && !aiWombat.loot) { aiWombat.state = 'cross'; aiWombat.thinkTimer = 0; break; }
       aiWombat.prize = findPrize();
       if (aiWombat.prize && pigs.some(q => q !== aiWombat && q.prize === aiWombat.prize)) aiWombat.prize = null;
       if (aiWombat.prize) { aiWombat.state = 'collect'; aiWombat.thinkTimer = 0; break; }
+      if (aiWombat.home && keepHouse()) break;
       // Nothing better to do for a while? Then it builds something
-      if (!aiWombat.lead && !aiWombat.build && ++aiWombat.boredom > 8) {
+      if (!aiWombat.lead && !aiWombat.build && !aiWombat.home && !aiWombat.cross && ++aiWombat.boredom > 8) {
         aiWombat.boredom = 0;
         aiWombat.build = planBuild();
         if (aiWombat.build) { aiWombat.state = 'build'; break; }
       }
       // Rare dark quirks targeting Harry
-      if (levelIndex > 0 && !aiWombat.lead && !harry.homeward && !(harry.safeTimer > 0) && Math.random() < 0.02 && harry.state === 'present' && !harry.fallen) {
+      if (levelIndex > 0 && aiWombat === pigs[0] && !harry.homeward && !(harry.safeTimer > 0) && Math.random() < 0.02 && harry.state === 'present' && !harry.fallen) {
         aiWombat.mischiefSteps = 0;
         aiWombat.state = 'harryMischief';
         break;
       }
-      if (levelIndex > 0 && !aiWombat.lead && !harry.homeward && !(harry.safeTimer > 0) && Math.random() < 0.02 && harry.state === 'present' && !harry.fallen) {
+      if (levelIndex > 0 && aiWombat === pigs[0] && !harry.homeward && !(harry.safeTimer > 0) && Math.random() < 0.02 && harry.state === 'present' && !harry.fallen) {
         aiWombat.mischiefSteps = 0;
         aiWombat.state = 'digUnderHarry';
         break;
@@ -8630,18 +8943,36 @@ function updateAIWombat(dt) {
       break;
     }
 
+    case 'cross':
+      aiWombat.thinkTimer = 0;
+      crossOn();
+      break;
+
+    case 'raise':
+      aiWombat.thinkTimer = 0;
+      raiseOn();
+      break;
+
+    case 'mend':
+      aiWombat.thinkTimer = 0;
+      mendOn();
+      break;
+
     case 'collect': {
-      const item = aiWombat.prize;
+      const item = aiWombat.prize, holder = pandas.find(p => p.holding === item), at = holder || item;
       aiWombat.thinkTimer = 0;
       if (!wantsPrize(item)) { aiWombat.prize = null; aiWombat.state = 'idle'; break; } // somebody else has it now
-      if (item.inTree ? Math.hypot(item.c - aiWombat.c, item.r - aiWombat.r) > 2.3 : aiDistance(item, aiWombat) > 1) {
-        const way = item.inTree ? besideTrunk(item) : item;
-        if (!way || !aiMoveToward(way.c, way.r)) { item.freed = 10; aiWombat.prize = null; aiWombat.state = 'idle'; } // no way there: it looks again later
+      if (item.inTree ? Math.hypot(item.c - aiWombat.c, item.r - aiWombat.r) > 2.3 : aiDistance(at, aiWombat) > 1) {
+        const way = item.inTree ? besideTrunk(item) : at;
+        if (!way || !aiMoveToward(way.c, way.r)) {
+          if (!holder && planCross([{ c: item.c, r: item.r }])) { Object.assign(aiWombat, { prize: null, state: 'cross' }); break; } // it needs a bridge or a ramp
+          item.freed = 10; aiWombat.prize = null; aiWombat.state = 'idle';
+        } // no way there: it looks again later
         break;
       }
-      const dc = item.c - aiWombat.c, dr = item.r - aiWombat.r;
+      const dc = at.c - aiWombat.c, dr = at.r - aiWombat.r;
       if (dc || dr) aiWombat.facing = FACING_DIRS.findIndex(d => Math.abs(dc) >= Math.abs(dr) ? d.c === Math.sign(dc) : d.r === Math.sign(dr));
-      takeLoot(item, 'went and got');
+      if (holder) robPanda(holder); else takeLoot(item, 'went and got');
       Object.assign(aiWombat, { prize: null, state: 'store', thinkTimer: 0.4 });
       break;
     }
@@ -8661,7 +8992,7 @@ function updateAIWombat(dt) {
       Object.assign(item, { house: h, c: h.c + (h.cells >> 1), r: h.r + (h.cells >> 1), l: SKY });
       Object.assign(aiWombat, { state: 'idle', thinkTimer: 0.8 });
       sfx('drop');
-      showMessage('A pig put ' + ITEM_CATALOG[item.type].name + ' in their ' + h.kind + '. Sink the ' + h.kind + ' to get it out');
+      showMessage('A pig put ' + ITEM_CATALOG[item.type].name + ' in their ' + h.kind + (h.kind === 'castle' ? ', up on a tower' : '') + '. Sink the ' + h.kind + ' to get it out');
       break;
     }
 
@@ -8863,7 +9194,7 @@ function updateAIWombat(dt) {
   }
 
   // Now and then it leaves a blue poop wall behind it as it walks on
-  if (aiWombat.state === 'idle' && aiDistance(left, aiWombat) && Math.random() < 0.01 / PIGS) aiDropPoop(left.c, left.r);
+  if (aiWombat.state === 'idle' && aiDistance(left, aiWombat) && Math.random() < 0.01 / pigs.length) aiDropPoop(left.c, left.r);
 }
 
 function setText(id, text) {
@@ -8937,7 +9268,7 @@ function updateUI() {
   setText('depthNum', wombat.l === SKY ? 'on the grass' : wombat.l + ' of ' + (BEDROCK_LAYER - 1) + ' down');
   setText('score', String(score));
   setText('harryStatus', getHarryStatusText());
-  setText('aiStatus', getAIStatusText());
+  setText('aiStatus', (pigs.length + sleepers.length > 3 ? pigs.length + sleepers.length + ' pigs. ' : '') + getAIStatusText());
   setText('beaverStatus', getBeaverText());
   setText('pandaShare', claimed.size ? pandaShare() + '% of the yard' : 'none of the yard');
   setText('hint', getHintText());
@@ -8957,6 +9288,9 @@ function getAIStatusText() {
     case 'digUnderHarry': return 'Digging under Harry 😈';
     case 'build': return aiWombat.build.kind === 'wall' ? 'Walling Harry in 😈' : 'Building a ' + (aiWombat.build.kind === 'pyramid' ? 'little pyramid' : aiWombat.build.kind);
     case 'collect': return 'Off to collect something';
+    case 'cross': return 'Building a ' + (aiWombat.cross ? aiWombat.cross.what : 'bridge');
+    case 'mend': return 'Mending their castle';
+    case 'raise': return 'Adding to their castle';
     case 'store': return 'Carrying loot home 😈';
     case 'fetch': return 'Fetching a rock';
     case 'deliver': return 'Carrying a rock to its corner';
