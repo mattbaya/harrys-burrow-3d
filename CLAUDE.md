@@ -103,6 +103,14 @@ harrys-burrow-3d/
 - Thieves take the shortest way to the nearest loot, and out again (`wayTo()`), and claw through poop walls.
 - A level is lost (`checkGameOver()`) only when a thief is out of the yard with the last one of something Harry still needs. What a thief has in its mouth can still be won back.
 
+### Beavers, logs, and water
+
+- Beavers use the same animal code as the pandas (`updateBeavers()`); `beaverJob()` picks what one does next. `stream` is their plan: `dams`, `path` (from the first dam to the edge), and `flowing`. The order is: dam, ditch (the cell at the edge last), water, then banks (`POND_MAX`) and more dams (`DAMS_MAX`). `reroute()` finds another way when something stands in the way of the ditch.
+- `piles` are logs on the grass, by cell: two or more are a wall (`isWall()`), and `dam` marks the beavers' own. `spans` are logs that lie across a cell: `bridgeAt()` or `rampAt()`. A bridge counts as ground in `isGrass()` and `hasFooting()`, so check `solidAt()` as well where something is going to be built or planted.
+- `water` holds the wet cells. `updateWater()` lets it spread, a few cells at a time, into everything that `canFlood()`. `setTile()` with anything but `AIR` dries a cell, and so does a rock, poop, or a building in it. `springs` can't be filled. `wetAt(c, r, SKY)` asks whether there is water to cross on the grass.
+- Nobody drowns: `rescueFromWater()` washes everybody and everything ashore. `rescueLostThings()` moves a thing on the list that can only be reached through water. `withinReach(-1, -1, true)` is what your wombat can get to without going through water; panda land is reckoned without it.
+- `removeBamboo()` opens a fence again. `claimed` is worked out anew every time (`claimLand()`), from the open yard (`homeOf()`), also while your wombat is on panda land over a ramp.
+
 ### The AI wombat
 
 - It wanders, leaves poop in the cell that it has just walked out of, and takes rocks that you push up onto the grass to its corner of the yard. `rock.tidied` remembers where it put one down, so that it fetches a rock once and then leaves it alone until somebody moves it.
@@ -116,7 +124,7 @@ harrys-burrow-3d/
 
 - With its last brick a shed, home, or castle becomes one solid thing in `houses` (`raiseHouse()`), and its cubes are gone. `boulderOccupies()` is true for it, so everything that goes for boulders goes for buildings. `l` is the layer its floor is in, `SKY` when it stands on the grass, and `tall` is how many layers it fills. On the grass the block below it can still be dug, so use `underHouse()` for things that lie on the grass.
 - `weighDown()` lets one sink a layer when half of the cells below are empty, and not while your wombat or Harry is in one of them, nor onto a boulder. It crushes the earth, rocks, dirt, and poop there, and presses Harry's things aside to where your wombat can reach them.
-- With a building to keep them in, the AI wombat collects Harry's things (`findPrize()`, states `collect` and `store`). What it carries is in `aiWombat.loot`; what is inside a building has `item.house`, and both are `stolen`. `emptyHouse()` puts them out on the grass when the building sinks, when it is torn down, or when it can't be sunk any more (`canSink()`), so that nothing on the list is ever lost in there. `item.freed` is how many seconds it then leaves them alone.
+- The AI wombat takes along what it comes across (`stumbleOn()`) or scrapes up with the dirt for a building (`digUp()`), and brings it home when it has one (state `store`). Only with a castle does it go out looking for things (`findPrize()`, state `collect`). What it carries is in `aiWombat.loot`; what is inside a building has `item.house`, and both are `stolen`. `emptyHouse()` puts them out on the grass when the building sinks, when it is torn down, or when it can't be sunk any more (`canSink()`), so that nothing on the list is ever lost in there. `item.freed` is how many seconds it then leaves them alone.
 - `updateHouseFade()` makes it see-through when it hides the wombat. `planHouse()` never cuts the lawn in two.
 
 ### Loading and speed
