@@ -33,7 +33,7 @@ harrys-burrow-3d/
 - Each layer is one merged mesh (`getLayerMesh`, `buildLayer`) holding only the faces that touch open space, plus a "cap" mesh with the tops that are covered by the layer above. Never add one mesh per block.
 - Change cells with `setTile()`: it marks the affected layers dirty, and `updateView()` rebuilds them on the next frame.
 - `updateView()` does the see-through effect. In the overhead and third person views, layers above the wombat fade to `OPACITY_ABOVE`, its own layer to `OPACITY_OWN`, and the caps are darkened so open tunnels stand out as bright paths. Loose objects above it are hidden; Harry, the animals, bamboo, the AI wombat, and trees above it are faded (`fadeFigure()`). In first person everything is solid, lit by `lamp`.
-- Anything new that can stand above the wombat needs the same treatment, or it will hide the wombat.
+- Anything new that can stand above the wombat needs the same treatment, or it will hide the wombat. All dirt cubes share one material, so one that stands between the camera and the wombat borrows `glassCubeMat` for as long as it does (`updateGlassCubes()`).
 - The wombats are drawn after the see-through layers (`renderOrder = 20`).
 
 ### Views and camera
@@ -41,8 +41,9 @@ harrys-burrow-3d/
 - `viewMode` is `'overhead'`, `'third'`, or `'first'`; change it with `setView()`. `V`, the View button, and `zoomView()` (scroll wheel) all go through it.
 - `updateCamera()` places the camera. `cameraAngle` is shared by all views, and each view has its own distance and pitch.
 - Movement keys are relative to the view: `getCameraRelativeMove()`. A held key keeps its grid direction when the game turns the camera, and turns along when the player does (`steerHeldKeys()`).
-- In first person underground, the camera sits at the back of the cell (`eyeBack`) so walls, floor, and roof are visible, and the wombat's own mesh is hidden.
+- In first person underground, the camera sits at the back of the cell (`eyeBack`) so walls, floor, and roof are visible, and the wombat's own mesh is hidden. So is an animal or the AI wombat while the camera is inside it.
 - Following the AI wombat only works in the overhead view.
+- In windows narrower than 900 px `#message` moves down to just above the hint, or it would cover the panels.
 - When the list is done, `isShowtime()` is true and every view shows Harry's dance from the front (`shownView()`). Use `shownView()` for anything that depends on what is on screen, and `viewMode` for what the player chose. Until the dance is over, zooming and the view buttons do nothing.
 
 ### Walking
@@ -50,7 +51,7 @@ harrys-burrow-3d/
 - Both wombats move with `walkWombat()`: set the new cell, call `startWalk()` (or `moveWombatTo()`), and it does the rest. **A wombat always goes nose first.** It turns, or tips its nose down or up (`pitch`), before it sets off, so never move its mesh directly.
 - `poseWombat()` swings the legs by the ground covered, never by time, so the feet don't slide. The same goes for Harry in `poseHarry()`.
 - Each time a foot comes down, `leavePrint()` puts a print on the surface under it: floor, wall, or roof. Prints point the way the wombat went and last `PRINT_TICKS`.
-- Move Harry with `sendHarry()`. His cell changes at once; `walkHarry()` turns him, walks him there, and only then lets him fall (`settleHarry()` waits while `harry.walking`). If you push him over a hole, your wombat stops at the edge until he is down. When he is boosted out of a hole he goes up first and across second.
+- Move Harry with `sendHarry()`. His cell changes at once; `walkHarry()` turns him, walks him there, and only then lets him fall (`settleHarry()` waits while `harry.walking`). If you push him over a hole, your wombat stops at the edge until he is down. When he is boosted out of a hole he goes up first and across second. On his own errands he goes round everything he would tread on (`harryMoveToward()`).
 - Harry's list and the dirt cube he carries hang on his forearms (`setHarryModel()`, `holdCube()`). `writeBoplist()` paints the list on his clipboard; call it whenever `boplist` changes.
 - `celebrate()` replaces `update()` while `state` is `'levelcomplete'`: everyone finishes their step, `danceHarry()` runs for `DANCE_TICKS`, and then the next level starts.
 - With reduced motion turned on (`calmMotion`), nobody sways or spins, and the dance is a gentle one.
@@ -75,17 +76,22 @@ harrys-burrow-3d/
 - The wombat grips the walls when it goes up or down (`wombat.grip`). When it walks out over a pit, on the grass or in a tunnel, it falls to the bottom (`walkYourWombat()`). Harry falls too (`settleHarry`), and only the wombat can get him out (`rescueHarry`).
 - Rocks, boulders, poop, items, and dirt cubes all fall in `updatePhysics()`. Whatever stands or lies somewhere is held up by the same things (`hasFooting()`): earth, a rock, or a boulder in the cell below.
 - `layoutCubes()` piles dirt cubes into the corners of their cell. A cell holds at most `CUBES_PER_CELL`; extras crumble away. Cubes never lie on a rock: they slip down beside it.
-- `squash()` removes the poop that a rock lands on, and the poop and dirt cubes that a boulder lands on. Nothing can be pushed into Harry or a wombat (`canPushObjectTo()`).
-- `itemInReach()` is what `Space` takes: things Harry still wants before spares, also out of a tree. Poop keeps the wombat out of its cell, so it can take a treasure from the next cell when there is poop on top of it.
+- `updatePhysics()` lets the lowest things fall first, so that a pile comes down in one go, and boulders after everything that can hold them up.
+- `squash()` removes the poop that a rock lands on, and the poop and dirt cubes that a boulder lands on.
+- Nothing can be pushed into Harry, a wombat, a thief, a tree, or bamboo (`canPushObjectTo()`). A panda gets out of the way of a thing that is pushed to where it rests (`shovedInto()`).
+- A single rock is pushed by just walking into it (`tryMove()`). One that lies on the grass also rolls on ahead of a wombat that digs along underneath it.
+- `itemInReach()` is what `Space` takes: things Harry still wants before spares, also out of a tree. `cubeInReach()` is the same for dirt cubes: the one in front of its nose, or else the one at its own feet. The hint only offers things that Harry still wants. Poop keeps the wombat out of its cell, so it can take a treasure from the next cell when there is poop on top of it.
+- A thing in a tree hangs from `tree.hook`, the twig on the outside of the crown that is nearest to the cell where it can be shaken loose (`nearestTwig()`).
 - A rock that lands on a treasure ends up below it, or nobody could get at it. Things in one cell lie on top of each other, and on top of poop (`cellSpot()`).
 - Digging a block makes 4 small dirt cubes (`spawnDigCubes`): onto the grass around the hole at the surface, otherwise behind the wombat and in the dug cell. `sprayDirt()` throws loose dirt out behind the digger; it is only for show.
 
 ### Animals
 
+- Everybody who walks about in the yard goes round poop, things, and bamboo if there is a way round (`avoidable()`, `stepRoundClutter()`), and round everybody else (`someoneAt()`).
 - Pandas and thieves are the same kind of object (`makeAnimal()`), and all of them move with `sendAnimal()` and `walkAnimal()`: they turn first, then walk nose first at an even pace, and their legs go by the ground covered. Never move their mesh directly. `drawAnimals()` poses and fades them once per picture.
 - Two pandas live in the yard of every level (`settlePandas()`). What one is up to is its job: `chooseJob()` picks filling a hole, eating, planting, strolling, or resting, and `workOn()` does it.
-- `planFill()` works out backwards from a hole how a loose dirt cube can be pushed in, and `pushOn()` pushes it there cell by cell. They fill one hole at a time, and not the one your wombat needs to get out (`mayFill()`).
-- The first time in a level that the two grown-ups are next to each other, `bump()` brings a baby. If they haven't met by chance after `meetWait`, they go and look for each other (`seek()`), and leap over a trench that is in the way (`leapAcross()`).
+- `planFill()` works out backwards from a hole how a loose dirt cube can be pushed in, and `pushOn()` pushes it there cell by cell. They fill one hole at a time, also one with some loose dirt in it, and not the one your wombat needs to get out (`mayFill()`).
+- The first time in a level that the two grown-ups are next to each other, `bump()` brings a baby. If they haven't met by chance after `meetWait`, they go and look for each other (`seek()`), and leap over a trench that is in the way (`leapAcross()`). They walk up to the edge, get up and turn first, and land on clear grass if there is any. The baby leaps after its parent the same way, and a panda that is left on a scrap of grass leaps to a bigger piece (`leaveIsland()`).
 - Nobody can dig up a grass block with bamboo on it (`rootedAt()`), so `canPlant()` keeps plants apart from each other and away from everything that could shut something in. **A level must stay winnable**: check that first when you change anything about bamboo.
 - Thieves turn up while Harry is away. Pandas in `LEVELS[i].thieves` are the ones that live there: they turn thief only when there is something to steal, and go back to their bamboo when Harry returns. The others come in over the edge.
 - Thieves take the shortest way round trees and boulders (`stepRoundObstacles`) and claw through poop walls.
@@ -93,8 +99,9 @@ harrys-burrow-3d/
 
 ### The AI wombat
 
-- It wanders, drops poop, and takes rocks that you push up onto the grass to its corner of the yard. `rock.tidied` remembers where it put one down, so that it fetches a rock once and then leaves it alone until somebody moves it.
+- It wanders, leaves poop in the cell that it has just walked out of, and takes rocks that you push up onto the grass to its corner of the yard. `rock.tidied` remembers where it put one down, so that it fetches a rock once and then leaves it alone until somebody moves it.
 - What it carries, dirt cubes or a rock, is in `load` and out of `dirtCubes` and `rocks` for that time. `carryAILoad()` keeps it on its back.
+- It works from beside what it is after, never on top of it: it digs the ground away under Harry from the next cell (`digUnderHarry`), and does not climb onto what it wants to push.
 - When it is bored it builds (`planBuild()`, `buildOn()`): a pyramid, or a wall round Harry. Both are ordinary dirt cubes with a fixed place in their cell (`slot`). `builtAt()` cells can't be walked through by anyone but your wombat, and fall apart when it walks in or something is pushed in (`knockDown()`). Harry kicks all his walls down (`kickWallsDown()`) when he wanders off, or when he has been shut in for 40 seconds (`harry.shut`).
 
 ### Loading and speed
