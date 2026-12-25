@@ -1324,7 +1324,7 @@ const HOLD_LIKE = { banjo: 'long', fiddle: 'long', computer: 'box', monitor: 'bo
 function outOfPouch() { return viewMode === 'first' ? cellSpot(wombat.c, wombat.r, wombat.l).add(sideOfWombat()) : mouthOf(wombat); } // not right in front of the camera
 function giveToHarry(item) {
   if (harry.gift) harry.gift.mesh.parent.remove(harry.gift.mesh);
-  if (item.inPouch) item.mesh.position.copy(outOfPouch());
+  if (item.inPouch || viewMode === 'first') item.mesh.position.copy(outOfPouch());
   item.mesh.visible = true;
   harry.gift = item;
 }
