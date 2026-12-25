@@ -14,7 +14,7 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-The 3D models are about 3 MB together. If you start before they have arrived, you play with simple stand-in shapes, and the real wombat and Harry take over as soon as they have loaded.
+The 3D models are about 3 MB together. If you start before they have arrived, the game waits a few seconds for the trees. For the rest you play with simple stand-in shapes, and the real wombat and Harry take over as soon as they have loaded.
 
 ## How to play
 
@@ -73,8 +73,8 @@ When the wombat is underground, everything above it turns see-through in the ove
 - **Filling holes**: drop or push a dirt cube into a dug surface hole to patch it. The pandas do it too.
 - **Pandas**: two pandas live in the yard. They stroll about, rest, sit down to eat bamboo, and push loose dirt cubes back into open holes. If they close one while you are underground, dig your way up with `I`. The first time in a level that the two bump into each other, they have a baby.
 - **Bamboo**: a few plants grow in every yard, and the pandas plant more. Neither wombat can dig up a grass block with bamboo on it, but you can tunnel underneath. A plant that has been eaten grows back.
-- **Thieves**: from level 2 on, Harry sometimes leaves the yard. Then the pandas are tempted, and kangaroos, emus, and Tasmanian devils come in from outside for whatever you have dug up and left lying around. Get right next to a thief to make it drop its loot (+25 points). They give up when Harry comes back, so press `R` to call him, or slow them down with poop walls.
-- **Trees**: some items are caught in trees. Stand near the trunk and press `Space` to shake them loose.
+- **Thieves**: from level 2 on, Harry sometimes leaves the yard. Then the pandas are tempted, and kangaroos, emus, and Tasmanian devils come in from outside for whatever you have dug up and left lying around. When one is off with something Harry still needs, the marker and the hint lead you to it. Get right next to a thief to make it drop its loot (+25 points). They give up when Harry comes back, so press `R` to call him, or slow them down with poop walls.
+- **Trees**: some items are caught in trees. Stand near the trunk, or right under the item, and press `Space` to shake it loose.
 - **Rocks, boulders, and poop**: they all fall when you dig out everything underneath them, and rocks and boulders squash poop that they land on. Boulders are 2×2 and cannot be pushed.
 - **AI wombat**: a second wombat roams the yard on its own. It carries rocks that you have brought up to its corner of the yard, drops blue poop walls that nobody can move, and shoves yours around. When it gets bored it builds little pyramids out of dirt, or walls Harry in. Walk into a wall or a pyramid to knock it down. If you leave Harry walled in, he has enough of it after a while and kicks the wall down himself.
 
