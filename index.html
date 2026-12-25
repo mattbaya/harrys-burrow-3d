@@ -180,11 +180,11 @@
     <div class="col right">
       <div class="panel rows">
         <div><b>Harry</b> <span id="harryStatus">Wandering</span></div>
-        <div><b>AI wombat</b> <span id="aiStatus">Thinking...</span></div>
+        <div><b>Pig</b> <span id="aiStatus">Thinking...</span></div>
         <div><b>Beavers</b> <span id="beaverStatus">Looking for trees</span></div>
         <div><b>Pandas own</b> <span id="pandaShare">none of the yard</span></div>
         <button id="viewBtn" class="small">View: Overhead (V)</button>
-        <button id="followAiBtn" class="small">Follow AI wombat</button>
+        <button id="followAiBtn" class="small">Follow the pig</button>
       </div>
       <div class="panel">
         <div class="ability"><span class="key">Q</span><span class="name">Sniff</span><span id="sniffReady" class="ready">READY</span></div>
@@ -1135,7 +1135,7 @@ function createScentBeacon() {
 }
 
 // Wombat
-const WOMBAT_COLOR = 0xa5825a, AI_WOMBAT_COLOR = 0x1a3c6e;
+const WOMBAT_COLOR = 0xa5825a;
 const WOMBAT_HEIGHT = 1.17, WOMBAT_MIDDLE = 0.55; // it tips up and down around its middle
 const WOMBAT_JOINTS = ['body', 'head', 'legFL', 'legFR', 'legBL', 'legBR'];
 
@@ -1183,10 +1183,35 @@ function createStandInWombat(color) {
   return model;
 }
 
-function createWombatMesh(color, size) {
+function createPig() {
+  // The builder (aiWombat in the code): pink, and muddy up to its belly. It has the wombat's joints, so it moves the same way
+  const model = new THREE.Group(), skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, transparent: true });
+  const pink = '#c98a86', rosy = '#b56a68', mud = '#5d4029', dark = '#1a1210', smooth = THREE.MathUtils.smoothstep;
+  const body = addJoint(model, 'body', 0, 0.62, 0), head = addJoint(model, 'head', 0, 0.72, 0.5);
+  const muddy = (mesh, from, to) => animalDye(mesh, mud, (x, y, z) => smooth(-y + Math.sin(x * 9 + z * 7) * 0.05, from, to));
+  const curl = Array.from({ length: 14 }, (_, i) => [Math.sin(i * 0.75) * 0.09, 0.12 + Math.cos(i * 0.75) * 0.09, -0.86 - i * 0.017]);
+  body.add(muddy(solid([
+    [animalSkin([[0, 0.02, -0.86, 0.13, 0.14], [0, 0.03, -0.68, 0.37, 0.36], [0, 0, -0.3, 0.47, 0.44], [0, 0, 0.1, 0.46, 0.43], [0, 0.05, 0.42, 0.36, 0.35], [0, 0.09, 0.6, 0.24, 0.25]], 20, 4), pink],
+    [bend(curl, 0.03, 26), rosy]
+  ], skin), 0.12, 0.3));
+  const ear = animalSkin([[0, 0, 0, 0.1, 0.035], [0, 0.13, 0.01, 0.12, 0.03], [0, 0.25, 0.08, 0.05, 0.018]], 8, 2);
+  head.add(solid([
+    [animalSkin([[0, 0.02, -0.08, 0.24, 0.24], [0, 0.05, 0.1, 0.3, 0.29], [0, 0, 0.3, 0.24, 0.22], [0, -0.05, 0.44, 0.155, 0.14], [0, -0.05, 0.54, 0.14, 0.125]], 16, 3), pink],
+    [tube(0.15, 0.15, 0.06, 18), rosy, 0, -0.05, 0.6, Math.PI / 2, 0, 0, 1, 1, 0.86], [ball(0.06, 8), mud, 0.12, 0.27, 0.2, 0, 0, 0, 1.4, 0.5, 1.4],
+    ...[1, -1].flatMap(k => [
+      [tube(0.034, 0.034, 0.02, 10), dark, k * 0.055, -0.05, 0.632, Math.PI / 2, 0, 0, 1, 1, 1.3], [ball(0.043, 8), dark, k * 0.19, 0.12, 0.31], [ball(0.013, 5), '#ffffff', k * 0.2, 0.14, 0.345],
+      [ear, rosy, k * 0.19, 0.24, 0.08, 0.35, 0, k * -0.4]
+    ])
+  ], skin));
+  for (const [name, x, z] of [['legFL', 0.27, 0.32], ['legFR', -0.27, 0.32], ['legBL', 0.29, -0.52], ['legBR', -0.29, -0.52]]) {
+    addJoint(model, name, x, 0.42, z).add(muddy(solid([[tube(0.15, 0.1, 0.36, 10), pink, 0, -0.17, 0], [tube(0.1, 0.115, 0.08, 10), dark, 0, -0.38, 0.01]], skin), 0.05, 0.2));
+  }
+  return model;
+}
+function createWombatMesh(color, size, pig = false) {
   // group stands on the floor and turns left and right; pivot tips the nose up or down
   const group = new THREE.Group(), pivot = new THREE.Group();
-  const model = wombatModel ? copyWombatModel(color) : createStandInWombat(color);
+  const model = pig ? createPig() : wombatModel ? copyWombatModel(color) : createStandInWombat(color);
   model.scale.setScalar(size);
   model.position.y = -WOMBAT_MIDDLE * size;
   model.traverse(o => { if (o.isMesh) { o.renderOrder = 20; o.castShadow = false; } }); // drawn after the see-through dirt layers, so they never tint it
@@ -1233,17 +1258,6 @@ function setWombatMesh(mesh) {
   else loadingEl.style.display = 'none';
 }
 
-function setAIWombatMesh(mesh) {
-  if (!scene) return;
-  const oldPos = aiWombat.mesh ? aiWombat.mesh.position.clone() : null;
-  const oldRot = aiWombat.mesh ? aiWombat.mesh.rotation.clone() : null;
-  discard(aiWombat.mesh);
-  aiWombat.mesh = mesh;
-  if (oldPos) aiWombat.mesh.position.copy(oldPos);
-  if (oldRot) aiWombat.mesh.rotation.copy(oldRot);
-  scene.add(aiWombat.mesh);
-}
-
 function loadModel(name, joints, onLoad, onFail) {
   // Fetches models/<name>.glb and hands over its contents. If that can't be done, the
   // game says why and carries on with simple shapes.
@@ -1267,8 +1281,6 @@ function loadWombat() {
   loadModel('wombat', WOMBAT_JOINTS, model => {
     wombatModel = model.getObjectByProperty('isSkinnedMesh', true);
     setWombatMesh(createWombatMesh(WOMBAT_COLOR, 1));
-    // Upgrade the AI wombat to the real model too if it already exists
-    if (aiWombat.mesh) setAIWombatMesh(createWombatMesh(AI_WOMBAT_COLOR, 0.9));
   }, () => setWombatMesh(createWombatMesh(WOMBAT_COLOR, 1)));
 }
 
@@ -3685,7 +3697,7 @@ async function initLevel(idx) {
     l: SKY,
     facing: 0,
     grip: true, // it never falls: it goes round pits, and hangs on if one opens under it
-    mesh: createWombatMesh(AI_WOMBAT_COLOR, 0.9),
+    mesh: createWombatMesh(0, 1, true),
     state: 'idle',
     thinkTimer: 0,
     rock: null, // the one that it is fetching, or has on its back
@@ -3767,7 +3779,7 @@ document.getElementById('startBtn').addEventListener('click', async () => {
 
 function setCameraTarget(who) {
   cameraTarget = who;
-  setText('followAiBtn', who === 'ai' ? 'Back to my wombat' : 'Follow AI wombat');
+  setText('followAiBtn', who === 'ai' ? 'Back to my wombat' : 'Follow the pig');
 }
 document.getElementById('followAiBtn').addEventListener('click', e => {
   e.currentTarget.blur(); // or Space would press the button again
@@ -3951,7 +3963,7 @@ function pushObject(dc, dr, dl) {
       return;
     }
     const lawn = ll === SURFACE && solidAt(cc, rr, ll), here = o => o.c === cc && o.r === rr, thief = lawn && thieves.find(here);
-    const who = here(aiWombat) && (aiWombat.l === ll || lawn && aiWombat.l === SKY) ? 'The AI wombat' : thief ? 'The ' + thief.type : lawn && rootedAt(cc, rr) ? 'Bamboo' : '';
+    const who = here(aiWombat) && (aiWombat.l === ll || lawn && aiWombat.l === SKY) ? 'The pig' : thief ? 'The ' + thief.type : lawn && rootedAt(cc, rr) ? 'Bamboo' : '';
     if (who && chain.length) { // or the thing before this one would be pushed right into it
       showMessage(who + ' is in the way');
       sfx('hit');
@@ -4430,7 +4442,7 @@ function scentTargets() {
 }
 function robber() {
   // A thief, or a panda that wants to bury it, that is off with something Harry still needs, unless your wombat has another one
-  const hoarder = aiWombat.loot ? [{ type: 'AI wombat', holding: aiWombat.loot, c: aiWombat.c, r: aiWombat.r, mesh: aiWombat.mesh }] : [];
+  const hoarder = aiWombat.loot ? [{ type: 'pig', holding: aiWombat.loot, c: aiWombat.c, r: aiWombat.r, mesh: aiWombat.mesh }] : [];
   return [...thieves, ...pandas, ...hoarder].find(({ holding: i }) => i && isWanted(i.type) && ![carriedItem, pouchItem].some(o => o && o.type === i.type));
 }
 function useSniff() {
@@ -4869,7 +4881,7 @@ function getHarryProjectText() {
   switch (harry.project) {
     case 'buildTower': return 'Building a tower';
     case 'buildRamp': return 'Building a ramp';
-    case 'chaseAI': return 'Chasing the AI wombat';
+    case 'chaseAI': return 'Chasing the pig';
     case 'wander': default: return 'Wandering';
   }
 }
@@ -5123,7 +5135,7 @@ function kickWallsDown() {
 function getHarryStatusText() {
   if (state === 'levelcomplete') return 'Dancing!';
   if (harry.fallen) return 'Stuck ' + harry.l + ' down! Bump him out';
-  if (harry.state === 'present' && beingWalledIn()) return 'Watching the AI wombat';
+  if (harry.state === 'present' && beingWalledIn()) return 'Watching the pig';
   if (harry.state === 'present' && harryWalledIn()) return 'Walled in!';
   switch (harry.state) {
     case 'leaving': return 'Wandering off...';
@@ -5579,13 +5591,15 @@ function planFence() {
       visit(k + dr * COLS + dc);
     }
   };
+  const shut = new Uint8Array(all), longest = claimed.size ? 16 : 9; // they begin with something small
+  for (const list of [roots, claimed]) for (const k of list) shut[k] = 1;
   let best = null, most = 0;
-  for (let n = 0; n < 24 && start.length; n++) {
+  for (let n = 0; n < 16 && start.length; n++) {
     // The cheapest ways from one place at the edge to all the others. Fences may go corner to corner: nobody walks slantwise
     const from = anyOf(start), far = new Array(all).fill(Infinity), back = new Int16Array(all).fill(-1), rounds = [[from]];
     far[from] = cost[from];
     if (far[from]) rounds.unshift([]);
-    for (let d = 0; d < rounds.length && d <= 16; d++) for (const k of rounds[d] || []) {
+    for (let d = 0; d < rounds.length && d <= longest; d++) for (const k of rounds[d] || []) {
       if (far[k] !== d) continue;
       around(k, true, j => {
         if (cost[j] === NO || d + cost[j] >= far[j]) return;
@@ -5593,15 +5607,22 @@ function planFence() {
         (rounds[far[j]] = rounds[far[j]] || []).push(j);
       });
     }
-    const ends = start.filter(k => far[k] <= 16 && far[k] > 0);
+    const ends = start.filter(k => far[k] <= longest && far[k] > 0);
     for (let i = 0; i < 6 && ends.length; i++) {
       const way = new Set();
       for (let k = anyOf(ends); k >= 0; k = back[k]) if (cost[k]) way.add(k);
       if (!way.size || bamboo.length + way.size > MAX_BAMBOO) continue;
-      const open = new Set([home]);
-      for (const k of open) around(k, false, j => { if (!way.has(j) && !roots.has(j) && !claimed.has(j)) open.add(j); });
-      const land = all - open.size - way.size - roots.size - claimed.size, worth = land / (way.size + 2);
-      if (land < 5 || open.size < MIN_YARD || worth <= most || !people.every(k => open.has(k))) continue;
+      const open = new Uint8Array(all), queue = [home], step = j => { if (!open[j] && !shut[j] && !way.has(j)) { open[j] = 1; queue.push(j); } };
+      open[home] = 1;
+      for (let q = 0; q < queue.length; q++) {
+        const k = queue[q], c = k % COLS;
+        if (c) step(k - 1);
+        if (c < COLS - 1) step(k + 1);
+        if (k >= COLS) step(k - COLS);
+        if (k < all - COLS) step(k + COLS);
+      }
+      const land = all - queue.length - way.size - roots.size - claimed.size, worth = land / (way.size + 2);
+      if (land < 5 || queue.length < MIN_YARD || worth <= most || !people.every(k => open[k])) continue;
       most = worth;
       best = [...way].map(k => ({ c: k % COLS, r: Math.floor(k / COLS) }));
     }
@@ -6592,7 +6613,8 @@ function findWood(b, shy, busy) {
   if (near) return { what: 'fetch', key: 'log' + near.c + ',' + near.r, seats: besideCells(near.c, near.r), face: near, time: 0.6, ok: () => pileAt(near.c, near.r) === near, done: () => { b.log = takeFromPile(near); sfx('pickup'); } };
   const targets = [];
   for (const t of trees) if (!shy('tree' + t.c + ',' + t.r) && !busy('tree' + t.c + ',' + t.r)) targets.push({ t, far: aiDistance(t, b) });
-  for (const p of bamboo) if (p.growth > 0.6 && !shy('tree' + p.c + ',' + p.r) && !busy('tree' + p.c + ',' + p.r)) targets.push({ p, far: aiDistance(p, b) + (trees.length ? 6 : 0) });
+  // The bamboo only now and then, single plants first, and a fence that has land behind it last of all, or the pandas would never get anywhere
+  if (frameCount > (stream.nibbled || 0)) for (const p of bamboo) if (p.growth > 0.6 && !shy('tree' + p.c + ',' + p.r) && !busy('tree' + p.c + ',' + p.r)) targets.push({ p, far: aiDistance(p, b) + (trees.length ? 8 : 0) + (pandaLand(p.c, p.r) ? 80 : bamboo.some(o => o !== p && Math.abs(o.c - p.c) <= 1 && Math.abs(o.r - p.r) <= 1) ? 40 : 0) });
   targets.sort((x, y) => x.far - y.far);
   const it = targets[0];
   if (!it) return null;
@@ -6601,6 +6623,7 @@ function findWood(b, shy, busy) {
   return { what: 'fell', key: 'tree' + o.c + ',' + o.r, seats, face: o, sit: true, time: it.t ? 7 : 3, ok: () => it.t ? trees.includes(o) : bamboo.includes(o), done: () => {
     if (it.t) return fellTree(o, b);
     removeBamboo(o);
+    stream.nibbled = frameCount + 60 * (claimed.size ? 90 : 40);
     b.log = 'bamboo';
     sfx('pickup');
   } };
@@ -7091,7 +7114,7 @@ const BUILDINGS = [
     return all;
   } }
 ];
-const MAX_HOUSES = 9; // in one yard
+const MAX_HOUSES = 5; // in one yard
 function houseSlots(c, r, { cells, bricks }) {
   // From the ground up, and round and round, so that it doesn't run to and fro
   const angle = s => Math.atan2(s.r - r - (cells - 1) / 2, s.c - c - (cells - 1) / 2);
@@ -7105,21 +7128,25 @@ function planHouse(plan, rebuild) {
     for (const q of dirtCubes) if (q.slot && q.slot.pyramid) mine.set(q.slot.r * COLS + q.slot.c, q.slot.r * COLS + q.slot.c);
     for (const h of houses) if (h.l === SKY && h.cells < plan.cells) for (let i = 0; i < h.cells ** 2; i++) mine.set((h.r + Math.floor(i / h.cells)) * COLS + h.c + i % h.cells, h);
   }
-  const spots = [], n = plan.cells;
+  const spots = [], n = plan.cells, known = new Map(), usable = (cc, rr) => { // every cell is looked at only once
+    const k = rr * COLS + cc;
+    if (!known.has(k)) known.set(k, (freeForBuilding(cc, rr) || mine.has(k) && !claimedAt(cc, rr) && solidAt(cc, rr, SURFACE)) && !trees.some(t => Math.hypot(cc - t.c, rr - t.r) <= t.radius * 0.8));
+    return known.get(k);
+  };
   for (let r = 1; r < ROWS - n; r++) for (let c = 1; c < COLS - n; c++) {
     if (c <= shaftC + 2 && c + n > shaftC - 1 && r <= shaftR + 2 && r + n > shaftR - 1) continue; // that is where everybody comes up
     if (harry.c >= c - 1 && harry.c <= c + n && harry.r >= r - 1 && harry.r <= r + n) continue;
     let fits = true;
     for (let i = 0; i < n * n && fits; i++) {
       const cc = c + i % n, rr = r + Math.floor(i / n);
-      fits = (freeForBuilding(cc, rr) || mine.has(rr * COLS + cc) && !claimedAt(cc, rr) && solidAt(cc, rr, SURFACE)) && !trees.some(t => Math.hypot(cc - t.c, rr - t.r) <= t.radius * 0.8);
+      fits = usable(cc, rr);
     }
     if (fits) spots.push({ c, r });
   }
   spots.sort((a, b) => aiDistance(a, aiWombat) - aiDistance(b, aiWombat));
   // It must not cut the lawn in two, for nobody gets through a building
-  const near = spots.slice(0, 12).sort(() => Math.random() - 0.5), inside = p => (c, r) => c >= p.c && c < p.c + n && r >= p.r && r < p.r + n;
-  const spot = near.find(p => [harry, aiWombat].every(o => o.l !== SKY || inside(p)(o.c, o.r) || roomToWalk(o, inside(p)) >= roomToWalk(o, () => false) - n * n));
+  const near = spots.slice(0, 12).sort(() => Math.random() - 0.5).slice(0, 4), room = [harry, aiWombat].map(o => roomToWalk(o, () => false)), inside = p => (c, r) => c >= p.c && c < p.c + n && r >= p.r && r < p.r + n;
+  const spot = near.find(p => [harry, aiWombat].every((o, i) => o.l !== SKY || inside(p)(o.c, o.r) || roomToWalk(o, inside(p)) >= room[i] - n * n));
   if (!spot) return null;
   const slots = houseSlots(spot.c, spot.r, plan), old = new Set(slots.map(s => mine.get(s.r * COLS + s.c)).filter(o => o !== undefined));
   if (old.size) {
@@ -7130,9 +7157,9 @@ function planHouse(plan, rebuild) {
     for (const { mesh } of [...gone, ...torn]) discard(mesh);
     houses = houses.filter(h => !old.has(h));
     aiWombat.build = { slots }; // so that nothing is put down on the new site
-    for (const h of torn) emptyHouse(h, 'The AI wombat cleared out its ' + h.kind + ':');
+    for (const h of torn) emptyHouse(h, 'The pig cleared out its ' + h.kind + ':');
     sfx('dig');
-    showMessage('The AI wombat tears down something old to build a ' + plan.kind);
+    showMessage('The pig tears down something old to build a ' + plan.kind);
   }
   return { kind: plan.kind, ...spot, load: plan.load, slots };
 }
@@ -7204,7 +7231,7 @@ function buildOn() {
   // One bit of work: fetch loose cubes, or scrape dirt off the lawn, and lay them four at a time
   const w = aiWombat, b = w.build, laid = new Set(dirtCubes.map(q => q.slot)), next = b.slots.filter(s => !laid.has(s));
   if (!next.length) {
-    showMessage(b.kind === 'wall' ? 'The AI wombat walled Harry in! Walk into the wall to knock it down' : 'The AI wombat built a ' + (b.kind === 'pyramid' ? 'little pyramid' : b.kind) + (b.kind === 'castle' ? '!' : ''));
+    showMessage(b.kind === 'wall' ? 'The pig walled Harry in! Walk into the wall to knock it down' : 'The pig built a ' + (b.kind === 'pyramid' ? 'little pyramid' : b.kind) + (b.kind === 'castle' ? '!' : ''));
     if (b.kind === 'wall') harry.timer = Math.max(harry.timer, randInt(25, 40)); // trapped for at least this long
     else if (b.kind === 'pyramid') w.ambition += 0.5; // two of those will do
     else raiseHouse(b), w.ambition = Math.max(w.ambition, BUILDINGS.findIndex(plan => plan.kind === b.kind) + 2);
@@ -7294,7 +7321,7 @@ function takeLoot(item, how) {
   item.mesh.visible = true;
   aiWombat.loot = item;
   sfx('pickup');
-  showMessage('The AI wombat ' + how + ' ' + ITEM_CATALOG[item.type].name + ' and keeps it!');
+  showMessage('The pig ' + how + ' ' + ITEM_CATALOG[item.type].name + ' and keeps it!');
 }
 function stumbleOn() {
   // What lies in its way it takes along, whatever it is doing, and carries it about until it has a building to put it in
@@ -7323,7 +7350,7 @@ function updateAIWombat(dt) {
 
   for (const i of items) if (i.freed > 0) i.freed -= dt;
   if (aiWombat.loot && wombat.l <= SURFACE && aiDistance(aiWombat, wombat) <= 1) { // caught
-    showMessage('The AI wombat dropped ' + ITEM_CATALOG[aiWombat.loot.type].name + '!');
+    showMessage('The pig dropped ' + ITEM_CATALOG[aiWombat.loot.type].name + '!');
     dropAILoot(25);
     aiWombat.state = 'idle';
     sfx('hit');
@@ -7450,7 +7477,7 @@ function updateAIWombat(dt) {
       Object.assign(item, { house: h, c: h.c + (h.cells >> 1), r: h.r + (h.cells >> 1), l: SKY });
       Object.assign(aiWombat, { state: 'idle', thinkTimer: 0.8 });
       sfx('drop');
-      showMessage('The AI wombat put ' + ITEM_CATALOG[item.type].name + ' in its ' + h.kind + '. Sink the ' + h.kind + ' to get it out');
+      showMessage('The pig put ' + ITEM_CATALOG[item.type].name + ' in its ' + h.kind + '. Sink the ' + h.kind + ' to get it out');
       break;
     }
 
@@ -7534,7 +7561,7 @@ function updateAIWombat(dt) {
             if (aiPushObject(pushable, d.c, d.r)) {
               aiWombat.facing = i;
               buried = true;
-              showMessage('The AI wombat buried Harry!');
+              showMessage('The pig buried Harry!');
               sfx('dig');
               break;
             }
@@ -7570,7 +7597,7 @@ function updateAIWombat(dt) {
         const pushDir = { c: -dx, r: -dz, l: 0 };
         if (aiPushHarry(pushDir)) {
           aiWombat.facing = FACING_DIRS.findIndex(d => d.c === pushDir.c && d.r === pushDir.r);
-          showMessage('The AI wombat pushed Harry toward a hole!');
+          showMessage('The pig pushed Harry toward a hole!');
           sfx('hit');
         }
         aiWombat.state = 'idle';
@@ -7587,7 +7614,7 @@ function updateAIWombat(dt) {
             if (aiPushHarry(d)) {
               aiWombat.facing = i;
               pushed = true;
-              showMessage(hasFooting(hc, hr, harry.l) ? 'The AI wombat shoved Harry along' : 'The AI wombat pushed Harry into a hole!');
+              showMessage(hasFooting(hc, hr, harry.l) ? 'The pig shoved Harry along' : 'The pig pushed Harry into a hole!');
               sfx('hit');
               break;
             }
@@ -7616,7 +7643,7 @@ function updateAIWombat(dt) {
         break;
       }
       if (aiDistance(aiWombat, harry)) aiWombat.facing = FACING_DIRS.findIndex(d => aiWombat.c + d.c === harry.c && aiWombat.r + d.r === harry.r);
-      if (aiDig(harry.c, harry.r, SURFACE)) showMessage('The AI wombat dug a hole under Harry!');
+      if (aiDig(harry.c, harry.r, SURFACE)) showMessage('The pig dug a hole under Harry!');
       aiWombat.state = 'idle';
       break;
     }

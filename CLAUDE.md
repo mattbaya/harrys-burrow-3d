@@ -26,7 +26,7 @@ harrys-burrow-3d/
 - Characters and items on the grass are in the sky layer. Rocks, dirt cubes, and poop on the grass are in the surface layer, on top of the solid block there.
 - The simulation (`update`) runs in fixed 1/60 s steps, separate from drawing, so game speed does not depend on the frame rate. Timers counted in ticks are in 60ths of a second.
 - The player (wombat), Harry, the pandas, thieves, and the AI wombat live on the grid. Their cell changes at once and their mesh catches up by walking there. Loose objects glide.
-- The wombats, Harry, and trees are loaded from `models/*.glb`; everything else (items, pandas and other animals, bamboo, rocks, dirt cubes, boulders, poop walls) is procedural.
+- The wombat, Harry, and trees are loaded from `models/*.glb`; everything else (items, pandas and other animals, bamboo, rocks, dirt cubes, boulders, poop walls) is procedural.
 
 ### Terrain rendering
 
@@ -111,8 +111,9 @@ harrys-burrow-3d/
 - Nobody drowns: `rescueFromWater()` washes everybody and everything ashore. `rescueLostThings()` moves a thing on the list that can only be reached through water. `withinReach(-1, -1, true)` is what your wombat can get to without going through water; panda land is reckoned without it.
 - `removeBamboo()` opens a fence again. `claimed` is worked out anew every time (`claimLand()`), from the open yard (`homeOf()`), also while your wombat is on panda land over a ramp.
 
-### The AI wombat
+### The pig (`aiWombat`)
 
+- The builder used to be a second, blue wombat, and the code and these notes still call it the AI wombat. The player only ever reads "the pig". `createPig()` makes it, with the wombat's joints, so everything about walking wombats goes for it too.
 - It wanders, leaves poop in the cell that it has just walked out of, and takes rocks that you push up onto the grass to its corner of the yard. `rock.tidied` remembers where it put one down, so that it fetches a rock once and then leaves it alone until somebody moves it.
 - What it carries, dirt cubes or a rock, is in `load` and out of `dirtCubes` and `rocks` for that time. `carryAILoad()` keeps it on its back.
 - It works from beside what it is after, never on top of it: it digs the ground away under Harry from the next cell (`digUnderHarry`), and does not climb onto what it wants to push.
