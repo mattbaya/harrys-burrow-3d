@@ -116,6 +116,7 @@ harrys-burrow-3d/
 
 - With its last brick a shed, home, or castle becomes one solid thing in `houses` (`raiseHouse()`), and its cubes are gone. `boulderOccupies()` is true for it, so everything that goes for boulders goes for buildings. `l` is the layer its floor is in, `SKY` when it stands on the grass, and `tall` is how many layers it fills. On the grass the block below it can still be dug, so use `underHouse()` for things that lie on the grass.
 - `weighDown()` lets one sink a layer when half of the cells below are empty, and not while your wombat or Harry is in one of them, nor onto a boulder. It crushes the earth, rocks, dirt, and poop there, and presses Harry's things aside to where your wombat can reach them.
+- With a building to keep them in, the AI wombat collects Harry's things (`findPrize()`, states `collect` and `store`). What it carries is in `aiWombat.loot`; what is inside a building has `item.house`, and both are `stolen`. `emptyHouse()` puts them out on the grass when the building sinks, when it is torn down, or when it can't be sunk any more (`canSink()`), so that nothing on the list is ever lost in there. `item.freed` is how many seconds it then leaves them alone.
 - `updateHouseFade()` makes it see-through when it hides the wombat. `planHouse()` never cuts the lawn in two.
 
 ### Loading and speed

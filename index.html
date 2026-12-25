@@ -979,7 +979,7 @@ function updateView() {
   drawClods();
   if (aiWombat.mesh) {
     const above = under && aiWombat.l < fl;
-    for (const q of aiWombat.load) q.mesh.visible = !above;
+    for (const q of [...aiWombat.load, ...aiWombat.loot ? [aiWombat.loot] : []]) q.mesh.visible = !above;
     aiWombat.mesh.traverse(o => { if (o.isMesh && o.renderOrder === 20) o.material.opacity = above ? 0.35 : 1; });
   }
   if (harry.group) fadeFigure(harry.group, under && harry.l < fl);
@@ -1035,6 +1035,12 @@ function updateHouseFade(under, fl) {
   for (const h of houses) {
     const { x, y, z } = h.mesh.position, side = h.cells * BLOCK / 2;
     const box = new THREE.Box3(half.set(x - side, y, z - side).clone(), half.set(x + side, y + h.tall * BLOCK, z + side).clone());
+    stashOf(h).forEach((item, i) => {
+      item.mesh.visible = !under || h.l >= fl;
+      item.mesh.position.copy(h.mesh.position).add(stashSpot(h, i));
+      item.mesh.rotation.set(0, i * Math.PI / 2 + Math.PI, 0);
+      item.mesh.scale.setScalar(h.cells > 2 ? 0.8 : 0.6);
+    });
     fadeFigure(h.mesh, !first && (under && h.l < fl || !!sight.intersectBox(box, hit) && hit.distanceTo(camera.position) < far));
   }
 }
@@ -3641,6 +3647,8 @@ async function initLevel(idx) {
     boredom: 4,
     build: null, // what it is building: { kind, c, r, slots }
     unfinished: null, // a big one that it had to leave
+    loot: null, // a thing of Harry's that it is carrying home
+    prize: null, // and the one that it is after
     ambition: 0, // 0: pyramids, 1: a shed, 2: a home, 3: a castle
     load: []     // what it has on its back: dirt cubes, or that rock
   };
@@ -4358,14 +4366,15 @@ function aiDropPoop(c, r) {
 }
 
 function scentTargets() {
-  // Only things still on the Boplist, and not already in paw or pouch
-  return items.filter(i => !i.delivered && !i.stolen && i !== carriedItem && i !== pouchItem &&
+  // Only things still on the Boplist, and not already in paw or pouch. Also what the AI wombat has in its buildings
+  return items.filter(i => !i.delivered && (!i.stolen || i.house) && i !== carriedItem && i !== pouchItem &&
     isWanted(i.type) &&
     !(carriedItem && carriedItem.type === i.type) && !(pouchItem && pouchItem.type === i.type));
 }
 function robber() {
   // A thief, or a panda that wants to bury it, that is off with something Harry still needs, unless your wombat has another one
-  return [...thieves, ...pandas].find(({ holding: i }) => i && isWanted(i.type) && ![carriedItem, pouchItem].some(o => o && o.type === i.type));
+  const hoarder = aiWombat.loot ? [{ type: 'AI wombat', holding: aiWombat.loot, c: aiWombat.c, r: aiWombat.r, mesh: aiWombat.mesh }] : [];
+  return [...thieves, ...pandas, ...hoarder].find(({ holding: i }) => i && isWanted(i.type) && ![carriedItem, pouchItem].some(o => o && o.type === i.type));
 }
 function useSniff() {
   if (wombat.sniffCooldown > 0) return;
@@ -4401,7 +4410,7 @@ function directionsTo(target) {
   if (trouble() && (ways.reverse(), trouble())) parts.push(trouble());
   parts.push(...ways.map(w => w.n + '×' + w.k.toUpperCase()));
   const dl = (target.inTree ? SKY : target.l) - wombat.l;
-  if (dl > 0 && treeAt(target.c, target.r, wombat.l)) parts.unshift(dl + '×K (down)'); // a trunk stands over it: tunnel in below the roots
+  if (dl > 0 && (treeAt(target.c, target.r, wombat.l) || houseAt(target.c, target.r, wombat.l))) parts.unshift(dl + '×K (down)'); // a trunk or a building stands over it: tunnel in below the roots
   else if (dl > 0) parts.push(dl + '×K (down)');
   const above = target.inTree || target.l === SKY; // up onto the grass first, for at the other end there may be roots on top
   if (dl < 0) parts[above ? 'unshift' : 'push'](-dl + '×I (up)');
@@ -4489,7 +4498,23 @@ function putOnBack(w, mesh, x, up, z) {
   pivot.updateWorldMatrix(true, false);
   mesh.position.set(x, height - WOMBAT_MIDDLE * size + up, z).applyMatrix4(pivot.matrixWorld);
 }
+function carryAILoot() {
+  const item = aiWombat.loot;
+  if (!item) return;
+  const { mesh } = item, before = mesh.position.clone();
+  putOnBack(aiWombat, mesh, 0, 0, 0);
+  item.lifted = Math.min(1, (item.lifted || 0) + 0.08);
+  mesh.position.lerpVectors(before, mesh.position.clone(), item.lifted);
+  mesh.quaternion.copy(aiWombat.mesh.quaternion);
+}
+function dropAILoot(freed) {
+  const item = aiWombat.loot;
+  if (!item) return;
+  aiWombat.loot = null;
+  Object.assign(item, { c: aiWombat.c, r: aiWombat.r, l: SKY, stolen: false, lain: -15, freed });
+}
 function carryAILoad() {
+  carryAILoot();
   // On the AI wombat's back: up to four dirt cubes to build with, or one rock that it is tidying away
   aiWombat.load.forEach((q, i) => {
     const before = q.mesh.position.clone(), rock = q === aiWombat.rock;
@@ -6060,7 +6085,7 @@ function stepRoundObstacles(from, tc, tr, open) {
 
 function checkGameOver() {
   // Lost as soon as something on the list can no longer be delivered. What a thief has in its mouth can still be won back
-  const lost = boplist.find(b => !b.done && !items.some(i => i.type === b.type && !i.delivered && (!i.stolen || [...thieves, ...pandas].some(t => t.holding === i))));
+  const lost = boplist.find(b => !b.done && !items.some(i => i.type === b.type && !i.delivered && (!i.stolen || i.house || i === aiWombat.loot || [...thieves, ...pandas].some(t => t.holding === i))));
   if (lost) {
     state = 'gameover';
     sfx('lose');
@@ -6123,6 +6148,38 @@ function weighDown(h) {
   sfx('sink');
   showMessage('The ' + h.kind + (l === BEDROCK_LAYER - 1 ? ' sank all the way down to the bedrock!' : ' sank down a level!'));
 }
+// What the AI wombat has put in its buildings. It comes out again when one sinks, is torn down, or can't be sunk any more
+function canSink(h) {
+  // Could your wombat dig enough of the ground away under it?
+  const l = h.l + 1, reach = withinReach();
+  let n = 0;
+  if (l >= BEDROCK_LAYER) return false;
+  for (let i = 0; i < h.cells ** 2; i++) {
+    const c = h.c + i % h.cells, r = h.r + Math.floor(i / h.cells);
+    if (boulderOccupies(c, r, l)) return false;
+    if (reach[(l * ROWS + r) * COLS + c] === 1 && !rockAt(c, r, l)) n++;
+  }
+  return n >= Math.ceil(h.cells ** 2 / 2);
+}
+function stashOf(h) { return items.filter(i => i.house === h); }
+function emptyHouse(h, why) {
+  const stash = stashOf(h), out = [];
+  for (const item of stash) {
+    const free = (c, r) => isOpenGround(c, r) && !cluttered(c, r) && !someoneAt(c, r) && !cubesIn(c, r, SURFACE);
+    const spot = nearestOpenGround(h.c + (h.cells - 1) / 2, h.r + (h.cells - 1) / 2, free) || nearestOpenGround(h.c, h.r);
+    if (!spot) continue; // no room just now: it is tried again
+    Object.assign(item, spot, { l: SKY, house: null, stolen: false, lain: -15, freed: 40 }); // you have some time before anybody takes it
+    item.mesh.visible = true;
+    item.mesh.scale.setScalar(1);
+    out.push(ITEM_CATALOG[item.type].name);
+  }
+  if (out.length) showMessage(why + ' ' + out.join(', '));
+}
+function stashSpot(h, i) {
+  // Next to each other on the floor, and more on top. In a castle they stand in the yard round the keep
+  const out = [0.45, 1.2, 2.5][h.cells - 2], turn = i * Math.PI / 2;
+  return new THREE.Vector3(Math.sin(turn) * out, 0.02 + Math.floor(i / 4) * 0.9, Math.cos(turn) * out);
+}
 function raiseHouse({ kind, c, r, slots }) {
   // Its last brick is in place: from now on it is one solid thing. (Until then it is a heap of loose cubes that falls apart.)
   const { cells, tall } = BUILDINGS.find(plan => plan.kind === kind), mesh = new THREE.Group(), shape = new THREE.BoxGeometry(BRICK, BRICK, BRICK), at = new THREE.Matrix4();
@@ -6163,7 +6220,10 @@ function updatePhysics() {
       while (!held()) b.l++;
       squash((c, r, l) => l === b.l && b.cells.some(cell => cell[0] === c && cell[1] === r));
     }
-    for (const h of houses) weighDown(h);
+    for (const h of houses) {
+      weighDown(h);
+      if (stashOf(h).length && (h.l > SKY && h.mesh.position.y <= -h.l * BLOCK + 0.01 || frameCount % 60 === 0 && !canSink(h))) emptyHouse(h, 'The ' + h.kind + ' gave up its loot:');
+    }
     layoutCubes();
     for (const key of builtCells) {
       const c = key % COLS, r = Math.floor(key / COLS);
@@ -6268,7 +6328,7 @@ function findSurfaceHoles(withDirt) {
     for (let c = 0; c < COLS; c++) {
       if (c >= shaftC - 1 && c <= shaftC + 2 && r >= shaftR - 1 && r <= shaftR + 2) continue; // skip starting shaft
       if (tileAt(c, r, SURFACE) !== AIR) continue;
-      if (boulderOccupies(c, r, SURFACE)) continue;
+      if (boulderOccupies(c, r, SURFACE) || houseAt(c, r, SKY)) continue;
       if (rockAt(c, r, SURFACE)) continue;
       if (!withDirt && dirtCubeAt(c, r, SURFACE)) continue;
       if (poopWalls.some(w => w.c === c && w.r === r && w.l === SURFACE)) continue;
@@ -6429,8 +6489,11 @@ function planHouse(plan, rebuild) {
     const gone = dirtCubes.filter(q => q.slot && old.has(q.slot.r * COLS + q.slot.c));
     for (const k of slots.map(s => s.r * COLS + s.c).filter((k, i, all) => all.indexOf(k) === i)) spawnParticles(k % COLS, Math.floor(k / COLS), SKY, 0x8f6b45, 14);
     dirtCubes = dirtCubes.filter(q => !gone.includes(q));
-    for (const { mesh } of [...gone, ...houses.filter(h => old.has(h))]) discard(mesh);
+    const torn = houses.filter(h => old.has(h));
+    for (const { mesh } of [...gone, ...torn]) discard(mesh);
     houses = houses.filter(h => !old.has(h));
+    aiWombat.build = { slots }; // so that nothing is put down on the new site
+    for (const h of torn) emptyHouse(h, 'The AI wombat cleared out its ' + h.kind + ':');
     sfx('dig');
     showMessage('The AI wombat tears down something old to build a ' + plan.kind);
   }
@@ -6562,17 +6625,51 @@ function buildOn() {
   w.thinkTimer = b.load ? 0.2 : 0.4;
 }
 
+// Its collection
+function wantsPrize(i) {
+  // Lying on the grass for a few seconds, or stuck in a tree, and not right next to your wombat or Harry
+  return items.includes(i) && !i.stolen && !i.delivered && !(i.freed > 0) && aiDistance(i, wombat) > 2 && !claimedAt(i.c, i.r) &&
+    (i.inTree || isLoose(i) && i.found && i.l === SKY && i.lain > 4);
+}
+function besideTrunk(i) {
+  const near = (c, r) => isOpenGround(c, r) && Math.hypot(c - i.c, r - i.r) <= 2.3;
+  const way = [...cellsRound(aiWombat, isOpenGround)].find(p => near(p.c, p.r));
+  return way || null;
+}
+function nearestStore() {
+  // The building that it can get to first, and the cell next to it. Never one that your wombat could not get the things out of again
+  for (const { c, r } of cellsRound(aiWombat, isOpenGround)) for (const d of FACING_DIRS) {
+    const h = houseAt(c + d.c, r + d.r, SKY);
+    if (h && h.l === SKY && canSink(h)) return { h, seat: { c, r } };
+  }
+  return null;
+}
+function findPrize() {
+  if (!houses.some(h => h.l === SKY)) return null;
+  const list = items.filter(wantsPrize);
+  if (!list.length || !nearestStore()) return null;
+  return list.reduce((best, i) => aiDistance(i, aiWombat) < aiDistance(best, aiWombat) ? i : best);
+}
+
 function updateAIWombat(dt) {
   if (!aiWombat.mesh) return;
 
   // Its cell was changed below: walk there. (Less than half a cell is just the ground shifting.)
   const { position } = aiWombat.mesh;
-  if (!aiWombat.moving && Math.hypot(worldX(aiWombat.c) - position.x, wombatY(aiWombat) - position.y, worldZ(aiWombat.r) - position.z) > BLOCK / 2) startWalk(aiWombat, aiWombat.build ? AI_BUSY_TICKS : AI_MOVE_TICKS);
+  if (!aiWombat.moving && Math.hypot(worldX(aiWombat.c) - position.x, wombatY(aiWombat) - position.y, worldZ(aiWombat.r) - position.z) > BLOCK / 2) startWalk(aiWombat, aiWombat.build || aiWombat.prize || aiWombat.loot ? AI_BUSY_TICKS : AI_MOVE_TICKS);
   walkWombat(aiWombat, 0.15);
   carryAILoad();
 
   // Keep the AI on sky/surface for simplicity
   if (aiWombat.l > SURFACE) aiWombat.l = SURFACE;
+
+  for (const i of items) if (i.freed > 0) i.freed -= dt;
+  if (aiWombat.loot && wombat.l <= SURFACE && aiDistance(aiWombat, wombat) <= 1) { // caught
+    showMessage('The AI wombat dropped ' + ITEM_CATALOG[aiWombat.loot.type].name + '!');
+    dropAILoot(25);
+    aiWombat.state = 'idle';
+    sfx('hit');
+  }
 
   // The AI pauses to "think" before each action
   aiWombat.thinkTimer -= dt;
@@ -6587,6 +6684,9 @@ function updateAIWombat(dt) {
       break;
 
     case 'idle': {
+      // With a building to keep them in, it collects whatever it can find
+      aiWombat.prize = findPrize();
+      if (aiWombat.prize) { aiWombat.state = 'collect'; aiWombat.thinkTimer = 0; break; }
       // Nothing better to do for a while? Then it builds something
       if (++aiWombat.boredom > 8) {
         aiWombat.boredom = 0;
@@ -6651,6 +6751,43 @@ function updateAIWombat(dt) {
           aiWombat.facing = FACING_DIRS.indexOf(dir);
         }
       }
+      break;
+    }
+
+    case 'collect': {
+      const item = aiWombat.prize;
+      aiWombat.thinkTimer = 0;
+      if (!wantsPrize(item)) { aiWombat.prize = null; aiWombat.state = 'idle'; break; } // somebody else has it now
+      if (item.inTree ? Math.hypot(item.c - aiWombat.c, item.r - aiWombat.r) > 2.3 : aiDistance(item, aiWombat) > 1) {
+        const way = item.inTree ? besideTrunk(item) : item;
+        if (!way || !aiMoveToward(way.c, way.r)) { item.freed = 10; aiWombat.prize = null; aiWombat.state = 'idle'; } // no way there: it looks again later
+        break;
+      }
+      const dc = item.c - aiWombat.c, dr = item.r - aiWombat.r;
+      if (dc || dr) aiWombat.facing = FACING_DIRS.findIndex(d => Math.abs(dc) >= Math.abs(dr) ? d.c === Math.sign(dc) : d.r === Math.sign(dr));
+      Object.assign(item, { inTree: false, found: true, stolen: true, lifted: 0 });
+      Object.assign(aiWombat, { loot: item, prize: null, state: 'store', thinkTimer: 0.4 });
+      sfx('pickup');
+      showMessage('The AI wombat took ' + ITEM_CATALOG[item.type].name + ' and is carrying it home');
+      break;
+    }
+
+    case 'store': {
+      const item = aiWombat.loot, home = item && nearestStore();
+      aiWombat.thinkTimer = 0;
+      if (!item) { aiWombat.state = 'idle'; break; }
+      if (!home) { dropAILoot(10); aiWombat.state = 'idle'; break; }
+      const { h, seat } = home;
+      if (aiDistance(seat, aiWombat)) {
+        if (!aiMoveToward(seat.c, seat.r)) { dropAILoot(10); aiWombat.state = 'idle'; }
+        break;
+      }
+      aiWombat.facing = FACING_DIRS.findIndex(d => houseAt(aiWombat.c + d.c, aiWombat.r + d.r, SKY) === h);
+      aiWombat.loot = null;
+      Object.assign(item, { house: h, c: h.c + (h.cells >> 1), r: h.r + (h.cells >> 1), l: SKY });
+      Object.assign(aiWombat, { state: 'idle', thinkTimer: 0.8 });
+      sfx('drop');
+      showMessage('The AI wombat put ' + ITEM_CATALOG[item.type].name + ' in its ' + h.kind + '. Sink the ' + h.kind + ' to get it out');
       break;
     }
 
@@ -6882,6 +7019,10 @@ function getHintText() {
     if (harry.state === 'absent') return 'Harry is away — keep hold of ' + name(load) + ', or press R to call him';
     return 'Take ' + name(load) + ' to Harry: ' + directionsTo(harry);
   }
+  if (scentItem && scentItem.house) {
+    const { kind, c, r, cells, l } = scentItem.house;
+    return ITEM_CATALOG[scentItem.type].icon + ' ' + 'In the ' + kind + ': ' + name(scentItem) + '. Dig the ground away under it: ' + directionsTo({ c: clamp(wombat.c, c, c + cells - 1), r: clamp(wombat.r, r, r + cells - 1), l: l + 1 });
+  }
   if (scentItem) return ITEM_CATALOG[scentItem.type].icon + ' ' + name(scentItem) + ': ' + directionsTo(scentItem);
   return 'Press Q to sniff out the nearest item on the Boplist';
 }
@@ -6932,6 +7073,8 @@ function getAIStatusText() {
       return 'Lurking near Harry...';
     case 'digUnderHarry': return 'Digging under Harry 😈';
     case 'build': return aiWombat.build.kind === 'wall' ? 'Walling Harry in 😈' : 'Building a ' + (aiWombat.build.kind === 'pyramid' ? 'little pyramid' : aiWombat.build.kind);
+    case 'collect': return 'Off to collect something';
+    case 'store': return 'Carrying loot home 😈';
     case 'fetch': return 'Fetching a rock';
     case 'deliver': return 'Carrying a rock to its corner';
     default: return 'Thinking...';
