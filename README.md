@@ -83,7 +83,7 @@ When the wombat is underground, everything above it turns see-through in the ove
   | 7 The Bamboo Grove | 29×22 | 7 down | 5 | the pandas, bamboo, and ramps |
   | 8 The Whole Yard | 32×24 | 8 down | 6 | the Tasmanian devil, and everybody at once |
 
-  From level 2 on, one thing always lies on the grass. To try a later level straight away, put `?level=5` at the end of the address.
+  From level 2 on, one thing always lies on the grass. To try a later level straight away, put `?level=5` at the end of the address. Progress is not saved: when you reload the page, you start at level 1 again, or at the level in the address.
 - **Going home**: when Harry has everything on his list, he walks to the edge of the yard, and only there is the level won. If wide water, holes, bamboo, logs, or a rock keep him in, he walks up to it and waits. The marker and the hint show where, and how many logs it takes: build a bridge or a ramp, fill it up with dirt, or clear the way. He can't jump down more than 1 block, so where a ramp takes him up higher than that, he needs one on the other side as well. Dirt walls he kicks down himself.
 - **Harry swims**: up to 2 blocks of water in a row. If there is more ahead of him, he turns round. Water that runs into a hole he is stuck in lifts him out.
 - **Harry builds too**: when he is bored and there are bamboo logs about, he carries them off one by one and makes a bridge or a ramp. He also takes them out of dams, but never the last one.
@@ -109,13 +109,26 @@ When the wombat is underground, everything above it turns see-through in the ove
 
 ## Deployment
 
-The live version is deployed by copying the game file and the three small model files:
+Back up what is there, then copy the game file, the notes, and the three small model files. Run this on the web server, in an up-to-date clone (`git pull --ff-only`):
 
 ```bash
-cp index.html README.md CLAUDE.md ~/phred.boppers.net/harrys-burrow-3d/
-mkdir -p ~/phred.boppers.net/harrys-burrow-3d/models
-cp models/*.glb ~/phred.boppers.net/harrys-burrow-3d/models/
+live=~/phred.boppers.net/harrys-burrow-3d
+cp -a "$live" ~/harrys-burrow-3d-backup-$(date +%Y%m%d-%H%M%S)
+mkdir -p "$live/models"
+cp models/*.glb "$live/models/"
+cp README.md CLAUDE.md index.html "$live/"
 ```
+
+Then check that the site serves exactly what is in the clone. No output means that all is well:
+
+```bash
+url=https://phred.boppers.net/harrys-burrow-3d
+for f in index.html models/harry.glb models/tree.glb models/wombat.glb; do
+  curl -fsS "$url/$f" | cmp - "$f"
+done
+```
+
+To go back to an older version, copy the files from its backup over the live ones. Players who still see the old game need a hard refresh (Ctrl+Shift+R, or Cmd+Shift+R on a Mac).
 
 No build step is required.
 

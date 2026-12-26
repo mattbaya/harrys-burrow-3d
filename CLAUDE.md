@@ -35,7 +35,7 @@ harrys-burrow-3d/
 - Any kind of animal may be missing. Without pigs `aiWombat` is an empty object, so check `aiWombat.mesh`. The rows of the panel are hidden for whoever isn't there.
 - `enterLevel()` builds the yard and then shows the screen over it (`showIntro()`, `state` is `'intro'`). `portrait()` takes the pictures with the game's own shapes. When somebody or something new is added to the game, give it an `intro`.
 - What lies on the grass at the start is `untouched` until your wombat has had it, or Harry would collect it himself.
-- `?level=5` in the address starts at that level.
+- `?level=5` in the address starts at that level. Nothing is saved between visits.
 
 ### Terrain rendering
 
@@ -222,13 +222,28 @@ A script that plays thousands of ticks without a pause can freeze a Chrome tab: 
 
 ## Deployment
 
-Copy the game file and the three small model files to the live directory:
+Commit and push first, so that the live version is always one that is on GitHub. Only deploy when the user asks for it.
+
+Back up what is there, then copy the game file, the notes, and the three small model files. Run this on the web server, in an up-to-date clone (`git pull --ff-only`):
 
 ```bash
-cp index.html README.md CLAUDE.md ~/phred.boppers.net/harrys-burrow-3d/
-mkdir -p ~/phred.boppers.net/harrys-burrow-3d/models
-cp models/*.glb ~/phred.boppers.net/harrys-burrow-3d/models/
+live=~/phred.boppers.net/harrys-burrow-3d
+cp -a "$live" ~/harrys-burrow-3d-backup-$(date +%Y%m%d-%H%M%S)
+mkdir -p "$live/models"
+cp models/*.glb "$live/models/"
+cp README.md CLAUDE.md index.html "$live/"
 ```
+
+Then check that the site serves exactly what is in the clone. No output means that all is well:
+
+```bash
+url=https://phred.boppers.net/harrys-burrow-3d
+for f in index.html models/harry.glb models/tree.glb models/wombat.glb; do
+  curl -fsS "$url/$f" | cmp - "$f"
+done
+```
+
+To go back to an older version, copy the files from its backup over the live ones. Players who still see the old game need a hard refresh (Ctrl+Shift+R, or Cmd+Shift+R on a Mac).
 
 Live URL: https://phred.boppers.net/harrys-burrow-3d/
 
