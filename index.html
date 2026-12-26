@@ -3669,11 +3669,11 @@ async function initLevel(idx) {
   // Big trees: 3–5 blocks tall, base diameter == height, so they occupy a circular footprint
   const treeCount = randInt(...cfg.trees);
   for (let i = 0; i < treeCount; i++) {
-    const height = randInt(3, 5);
-    const radius = height / 2;
+    let height = randInt(3, 5), radius = height / 2;
     let c, r, attempts = 0;
     let fits = false;
     do {
+      if (attempts === 100) { height = 3; radius = 1.5; } // no room for a big one: in the small yards that is often so
       c = randInt(Math.ceil(radius) + 1, COLS - 2 - Math.ceil(radius));
       r = randInt(Math.ceil(radius) + 1, ROWS - 2 - Math.ceil(radius));
       attempts++;
@@ -3751,7 +3751,7 @@ async function initLevel(idx) {
     } while ((
       !canPlaceBoulder(c, r, l) ||
       (c >= sc-2 && c <= sc+2 && r >= sr-1 && r <= sr+2) || // the shaft, and where the wombat starts
-      items.some(it => !it.inTree && it.l === l && ((it.c === c || it.c === c+1) && (it.r === r || it.r === r+1)))
+      items.some(it => !it.inTree && Math.max(it.l, SURFACE) === l && ((it.c === c || it.c === c+1) && (it.r === r || it.r === r+1)))
     ) && attempts < 200);
     if (attempts < 200) {
       const cells = [[c, r], [c+1, r], [c+1, r+1], [c, r+1]];
@@ -4034,7 +4034,7 @@ function handleKey(k, move = getCameraRelativeMove(k)) {
     if (carriedCube) dropCube();
     else if (carriedLog) layLog();
     else if (carriedItem || itemInReach()) togglePickup();
-    else if (cubeInReach()) pickupCube();
+    else if (cubeInReach() && !logFirst()) pickupCube();
     else if (logInReach()) takeLog();
     else showMessage('Nothing to pick up here');
     return;
@@ -4082,6 +4082,11 @@ function cubeInReach() {
   return dirtCubeAt(wombat.c + fd.c, wombat.r + fd.r, l) || dirtCubeAt(wombat.c, wombat.r, l);
 }
 
+function logFirst() {
+  // A log right in front of it comes before loose dirt at its own feet
+  const { c, r } = inFront();
+  return wombat.l === SKY && !!(pileAt(c, r) || spanAt(c, r) || rampsIn(c, r).length) && !dirtCubeAt(c, r, SURFACE);
+}
 function pickupCube() {
   const cube = cubeInReach();
   if (!cube) return;
@@ -5493,9 +5498,17 @@ function danceHarry() {
   group.rotation.y = spin && twirl < 1 ? cameraAngle + spin * Math.PI * 2 : turnToward(group.rotation.y, cameraAngle, 0.2);
 }
 
+const ISLAND = 30; // with less grass than this to walk on, it is an island
 function bringHarryBack() {
-  // He turns up where he left, or next to it if there is a hole now
-  const spot = nearestOpenGround(harry.c, harry.r, (c, r) => isOpenGround(c, r) && !wombatAt(c, r, SKY));
+  // He turns up where he left, or next to it if there is a hole now. If the water has left only a little island of that,
+  // he turns up on the nearest mainland instead, for on the island nobody would get to him
+  const small = new Set(), free = (c, r) => isOpenGround(c, r) && !wombatAt(c, r, SKY);
+  const spot = nearestOpenGround(harry.c, harry.r, (c, r) => {
+    if (small.has(r * COLS + c) || !free(c, r)) return false;
+    const room = [...cellsRound({ c, r }, isOpenGround)];
+    if (room.length < ISLAND) room.forEach(o => small.add(o.r * COLS + o.c));
+    return room.length >= ISLAND;
+  }) || nearestOpenGround(harry.c, harry.r, free);
   if (spot) {
     Object.assign(harry, spot, { l: SKY });
     harry.group.position.set(worldX(spot.c), getFloorY(spot.c, spot.r, SKY), worldZ(spot.r));
@@ -5932,7 +5945,7 @@ function canPlant(c, r, gardener) {
 }
 function homeOf() {
   // Your wombat, or somebody else if it has climbed over the bamboo onto panda land: what is out of reach is reckoned from the open yard
-  const out = o => !claimedAt(o.c, o.r) && !rootedAt(o.c, o.r), o = [wombat, harry, aiWombat].find(out);
+  const out = o => !claimedAt(o.c, o.r) && !rootedAt(o.c, o.r), o = [wombat, harry, ...pigs].find(out);
   if (o) return o;
   for (let k = 0; k < COLS * ROWS; k++) if (!claimed.has(k) && !roots.has(k)) return { c: k % COLS, r: Math.floor(k / COLS), l: SKY };
   return wombat;
@@ -7026,7 +7039,9 @@ function takeLog() {
   sfx('pickup');
   if (built || !pile.dam) showMessage('Carrying a ' + (carriedLog === 'wood' ? 'wooden' : 'bamboo') + ' log'); else if (pile.kinds.length) showMessage('You took a log from the dam');
 }
-function holdsRamp(c, r) { return rootedAt(c, r) || (bridgeAt(c, r) || isGrass(c, r) && solidAt(c, r, SURFACE)) && !cluttered(c, r) && !pileAt(c, r) && !cubesIn(c, r, SURFACE); }
+function holdsRamp(c, r, press = false) { // press: loose dirt there doesn't matter, the log flattens it
+  return rootedAt(c, r) || (bridgeAt(c, r) || isGrass(c, r) && solidAt(c, r, SURFACE)) && !cluttered(c, r) && !pileAt(c, r) && (press ? !builtAt(c, r) : !cubesIn(c, r, SURFACE));
+}
 function logSpot() {
   // What Space does with the log: into a bridge or a ramp, or down on the grass
   const { c, r } = inFront(), f = wombat.facing, own = { c: wombat.c, r: wombat.r };
@@ -7034,7 +7049,7 @@ function logSpot() {
   const ramp = (c, r, i) => {
     const o = ramps.get(rampKey(c, r, i)), d = FACING_DIRS[i];
     if (o) return polesMissing(o) ? { c, r, i, what: 'ramp' } : null;
-    return holdsRamp(c, r) && blocksHigh(c + d.c, r + d.r) > blocksHigh(c, r) + 0.05 ? { c, r, i, what: 'ramp' } : null;
+    return holdsRamp(c, r, true) && blocksHigh(c + d.c, r + d.r) > blocksHigh(c, r) + 0.05 ? { c, r, i, what: 'ramp' } : null;
   };
   const span = spanAt(c, r);
   if (span && polesIn(span) < POLES) return { c, r, what: 'bridge' };
@@ -7057,6 +7072,11 @@ function layLog() {
   const { c, r, i, what } = spot, kind = carriedLog;
   carriedLog = null;
   sfx('drop');
+  if (what === 'ramp') { // with a log on top of it, dirt that lay about there is flat
+    const loose = q => q.c === c && q.r === r && q.l === SURFACE;
+    dirtCubes.filter(loose).forEach(q => scene.remove(q.mesh));
+    dirtCubes = dirtCubes.filter(q => !loose(q));
+  }
   if (what === 'ramp') { const n = polesMissing(addToRamp(c, r, i, kind)); return showMessage(n ? 'The ramp needs ' + moreLogs(n) : 'The ramp is ready!'); }
   if (what === 'bridge') { const n = POLES - polesIn(addToSpan(c, r, kind, across)); return showMessage(n > 0 ? 'The bridge needs ' + moreLogs(n) : 'The bridge is ready!'); }
   addPile(c, r, kind, { mine: true, turn: across + Math.PI / 2 });
@@ -7573,6 +7593,7 @@ function updateBeavers(dt) {
     if ((b.wait -= dt) > 0) continue;
     if (!b.job) {
       b.job = beaverJob(b);
+      b.sitting = b.eating = false; // it may have had a fish just now, and it can't turn while it sits
       if (!b.job) { // nothing to do just now: it potters about
         const d = anyOf(FACING_DIRS.filter(d => open(b.c + d.c, b.r + d.r)));
         b.wait = 1 + Math.random() * 1.5;
@@ -7846,7 +7867,10 @@ function squirrelJob(q) {
         if (!settleSquirrels.told) { settleSquirrels.told = true; showMessage('A squirrel buried an acorn. A tree will grow there'); }
       } };
     }
-    if (!full) return null;
+    if (!full) { // no place for it just now: it runs about with it, and looks again
+      const spot = anyOf([...cellsRound(q, open, 6)].slice(1));
+      return spot ? { what: 'run', c: spot.c, r: spot.r, time: 1.5, ok: () => true, done: () => {} } : null;
+    }
     return { what: 'eat', c: q.c, r: q.r, time: 5, sit: true, ok: () => true, done: () => { q.nut = false; } };
   }
   const nut = acorns.filter(a => !shy('nut' + a.c + ',' + a.r) && !squirrels.some(o => o !== q && o.job && o.job.nut === a)).sort((a, b) => aiDistance(a, q) - aiDistance(b, q))[0];
@@ -8574,7 +8598,7 @@ function buildOn() {
     const need = Math.min(b.load || 4, next.length - teamOf(w).reduce((n, q) => n + (q !== w && q.state === 'build' ? q.load.length : 0), 0));
     if (need <= 0) { // the others have all that is still missing. It gets out of the way
       w.thinkTimer = 0.4;
-      const off = b.slots.some(s => aiDistance(s, w) <= 1) && nearestOpenGround(w.c, w.r, (cc, rr) => isOpenGround(cc, rr) && !someoneAt(cc, rr, w) && !b.slots.some(s => aiDistance(s, { c: cc, r: rr }) <= 1));
+      const off = (b.slots.some(s => aiDistance(s, w) <= 1) || pigs.some(q => q !== w && q.c === w.c && q.r === w.r)) && nearestOpenGround(w.c, w.r, (cc, rr) => isOpenGround(cc, rr) && !someoneAt(cc, rr, w) && !b.slots.some(s => aiDistance(s, { c: cc, r: rr }) <= 1));
       if (off) aiMoveToward(off.c, off.r);
       return;
     }
@@ -8654,6 +8678,7 @@ function findPrize() {
 }
 
 function takeLoot(item, how) {
+  if (aiWombat.loot) dropAILoot(0); // never two at a time: the first would be gone for good
   Object.assign(item, { inTree: false, found: true, stolen: true, lifted: 0 });
   item.mesh.visible = true;
   aiWombat.loot = item;
@@ -8873,7 +8898,8 @@ function mendOn() {
 function robPanda(p) {
   // A pig next to a panda that is carrying something
   const item = p.holding, name = ITEM_CATALOG[item.type].name;
-  stepAside(p); // lets go of it
+  dropLoot(p); // also when it is out stealing for itself, and has no job
+  stepAside(p);
   item.safe = frameCount + 20 * 60;
   takeLoot(item, 'stole');
   showMessage('A pig stole ' + name + ' from a panda!');
@@ -8974,6 +9000,10 @@ function updateAIWombat(dt) {
   if (aiWombat.thinkTimer > 0 || aiWombat.moving) return;
   aiWombat.thinkTimer = 1.0 + Math.random() * 0.5;
   const left = { c: aiWombat.c, r: aiWombat.r };
+  if (pigs.slice(0, pigs.indexOf(aiWombat)).some(q => q.c === left.c && q.r === left.r)) { // two pigs in one place: one of them makes room
+    const ways = besideCells(left.c, left.r).filter(s => isOpenGround(s.c, s.r) && !someoneAt(s.c, s.r, aiWombat)), spot = ways.find(s => !plannedAt(s.c, s.r)) || ways[0];
+    if (spot) return void Object.assign(aiWombat, { c: spot.c, r: spot.r, facing: FACING_DIRS.findIndex(d => left.c + d.c === spot.c && left.r + d.r === spot.r) });
+  }
 
   switch (aiWombat.state) {
     case 'build':
@@ -9081,6 +9111,7 @@ function updateAIWombat(dt) {
     case 'collect': {
       const item = aiWombat.prize, holder = pandas.find(p => p.holding === item), at = holder || item;
       aiWombat.thinkTimer = 0;
+      if (aiWombat.loot) { aiWombat.prize = null; aiWombat.state = 'store'; break; } // it has come across something else on the way, and can carry only one
       if (!wantsPrize(item)) { aiWombat.prize = null; aiWombat.state = 'idle'; break; } // somebody else has it now
       if (item.inTree ? Math.hypot(item.c - aiWombat.c, item.r - aiWombat.r) > 2.3 : aiDistance(at, aiWombat) > 1) {
         const way = item.inTree ? besideTrunk(item) : at;
