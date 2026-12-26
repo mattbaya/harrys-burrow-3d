@@ -21,12 +21,21 @@ harrys-burrow-3d/
 - Grid-based world. Cells are `(c, r, l)`: column, row, layer.
   - `l = 0` — sky layer: standing on the grass (walkable without digging)
   - `l = 1` — surface grass blocks (diggable); the top of the grass is at `y = 0`
-  - `l = 2..7` — dirt layers
-  - `l = 8` — bedrock floor
+  - `l = 2..BEDROCK_LAYER - 1` — dirt layers
+  - `l = BEDROCK_LAYER` — bedrock floor, 4 to 8 levels down
 - Characters and items on the grass are in the sky layer. Rocks, dirt cubes, and poop on the grass are in the surface layer, on top of the solid block there.
 - The simulation (`update`) runs in fixed 1/60 s steps, separate from drawing, so game speed does not depend on the frame rate. Timers counted in ticks are in 60ths of a second.
 - The player (wombat), Harry, the pandas, thieves, and the AI wombat live on the grid. Their cell changes at once and their mesh catches up by walking there. Loose objects glide.
 - The wombat, Harry, and trees are loaded from `models/*.glb`; everything else (items, pandas and other animals, bamboo, rocks, dirt cubes, boulders, poop walls) is procedural.
+
+### Levels
+
+- `LEVELS` says everything about a level: size and depth (`cols`, `rows`, `deep`), what is on the list and where it is (`surface`, `hanging`, `buried`, `spares`), who lives there (`pigs`, `squirrels`, `beavers`, `pandas`, `thieves`), and the screen before it (`intro`).
+- `COLS`, `ROWS`, `LAYERS`, and `BEDROCK_LAYER` belong to the level that is being played. `setYard()` changes them, makes the ground anew, and scales the limits that depend on how much room there is (`MIN_YARD`, `POND_MAX`, `MAX_PIGS`, and so on). Never work anything out from them once and for all at the top of the script.
+- Any kind of animal may be missing. Without pigs `aiWombat` is an empty object, so check `aiWombat.mesh`. The rows of the panel are hidden for whoever isn't there.
+- `enterLevel()` builds the yard and then shows the screen over it (`showIntro()`, `state` is `'intro'`). `portrait()` takes the pictures with the game's own shapes. When somebody or something new is added to the game, give it an `intro`.
+- What lies on the grass at the start is `untouched` until your wombat has had it, or Harry would collect it himself.
+- `?level=5` in the address starts at that level.
 
 ### Terrain rendering
 
@@ -98,7 +107,7 @@ harrys-burrow-3d/
 - `growth` of a plant is its height in blocks, up to `BAMBOO_TALL`, at `BAMBOO_RATE`. `userData.grow()` draws it: up to `LEAFY` by morphing, and above that on bare poles. `hidesWombat()` makes it bow down in front of the camera.
 - Bamboo logs: `planReclaim()` fetches one (`p.log`), and `planReplant()` plants or eats it.
 - Bamboo is nothing to a panda: use `pandaAvoids()` for them, not `avoidable()`.
-- Two pandas live in the yard of every level (`settlePandas()`). What one is up to is its job: `chooseJob()` picks filling a hole, eating, planting, strolling, or resting, and `workOn()` does it.
+- Two pandas live in the yard of every level with `pandas` (`settlePandas()`). What one is up to is its job: `chooseJob()` picks filling a hole, eating, planting, strolling, or resting, and `workOn()` does it.
 - `planFill()` works out backwards from a hole how a loose dirt cube can be pushed in, and `pushOn()` pushes it there cell by cell. They fill one hole at a time, also one with some loose dirt in it, and not the one your wombat needs to get out (`mayFill()`).
 - The first time in a level that the two grown-ups are next to each other, `bump()` brings a baby. If they haven't met by chance after `meetWait`, they go and look for each other (`seek()`), and leap over a trench that is in the way (`leapAcross()`). It looks for a whole way first, along the grass and over holes at most two cells wide; if there is none, they live on as before and look again later. A baby that is cut off from its parents sits down and waits (`tagAlong()`). They walk up to the edge, get up and turn first, and land on clear grass if there is any. The baby leaps after its parent the same way, and a panda that is left on a scrap of grass leaps to a bigger piece (`leaveIsland()`).
 - Bamboo fills its whole column down to the bedrock (`rootedAt()`, `roots`). `isPassable()` and `isOpenGround()` are false there, and `isOpenGround()` also on panda land; pandas use `isClear()` and `isGrass()` instead, for they go through. `createRoots()` draws the roots, which show only while the camera follows somebody below the grass.
@@ -171,11 +180,11 @@ harrys-burrow-3d/
 At the top of the `<script>` block in `index.html`, unless it says otherwise:
 
 - `BLOCK` — size of one grid cell.
-- `COLS`, `ROWS` — horizontal grid dimensions.
+- `COLS`, `ROWS` — horizontal grid dimensions, different in every level.
 - `LAYERS` — total vertical layers (including sky and bedrock).
 - `SKY = 0`, `SURFACE = 1`, `BEDROCK_LAYER = LAYERS - 1`.
 - `OVERHEAD_MIN/MAX`, `CHASE_MIN/MAX` — zoom range of the overhead and third person views.
-- `LEVELS` — items, thieves, and rocks for each level.
+- `LEVELS` — see Levels above.
 - `MOVE_TICKS` — ticks the wombat takes to walk one cell (next to `tryMove()`).
 
 ## Testing

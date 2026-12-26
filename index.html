@@ -101,6 +101,12 @@
     /* The automatic margins centre it, and give way when the window is too low for all of it */
     #overlay h2 { color: var(--accent); margin: auto 0 0.5rem; font-size: 2rem; }
     #overlay p { max-width: 500px; margin: 0.3rem 0; line-height: 1.4; }
+    #overlay .newcomer { display: flex; gap: 22px; align-items: center; text-align: left; max-width: 720px; margin: 6px auto; }
+    #overlay .newcomer h3 { margin: 0 0 4px; font-size: 1.3rem; }
+    #overlay .newcomer p { margin: 5px 0; }
+    #overlay .faces { flex: none; display: flex; flex-direction: column; align-items: center; }
+    #overlay .faces canvas { width: 150px; height: 150px; }
+    @media (max-width: 640px) { #overlay .newcomer { flex-direction: column; gap: 4px; } #overlay .faces { flex-direction: row; } #overlay .faces canvas { width: 100px; height: 100px; } }
     #overlay button {
       margin: 1rem 0 auto;
       padding: 0.7rem 1.6rem;
@@ -180,9 +186,9 @@
     <div class="col right">
       <div class="panel rows">
         <div><b>Harry</b> <span id="harryStatus">Wandering</span></div>
-        <div><b>Pigs</b> <span id="aiStatus">Thinking...</span></div>
-        <div><b>Beavers</b> <span id="beaverStatus">Looking for trees</span></div>
-        <div><b>Pandas own</b> <span id="pandaShare">none of the yard</span></div>
+        <div id="pigRow"><b>Pigs</b> <span id="aiStatus">Thinking...</span></div>
+        <div id="beaverRow"><b>Beavers</b> <span id="beaverStatus">Looking for trees</span></div>
+        <div id="pandaRow"><b>Pandas own</b> <span id="pandaShare">none of the yard</span></div>
         <button id="viewBtn" class="small">View: Overhead (V)</button>
         <button id="followAiBtn" class="small">Follow a pig</button>
       </div>
@@ -207,15 +213,14 @@
   <div id="hint"></div>
 
   <div id="overlay">
-    <h2>Harry's Burrow Rescue 3D</h2>
-    <p>
-      Harry's treasures are buried under the yard. Sniff them out, dig down, and bring everything on his Boplist back to him.
-    </p>
-    <p><b>Q</b> sniff for the nearest item &bull; <b>WASD</b> or arrows to walk and dig &bull; <b>K</b> dig down &bull; <b>I</b> climb up &bull; <b>Space</b> pick up and drop</p>
-    <p><b>V</b> or the scroll wheel changes the view: overhead, third person behind the wombat, or first person through its eyes. Drag to look around.</p>
-    <p>When you're underground, the dirt above you turns see-through. Watch out for holes: you and Harry both fall in them. When he wanders off, thieves turn up, and the pandas are tempted too.</p>
-    <p>Two pandas live in the yard. They push loose dirt into holes, and they want the yard: they fence it off piece by piece with bamboo, whose roots go down to the bedrock. What they own turns dark green, and no wombat gets in.</p>
-    <p>Beavers fell the trees, build dams, and let the water in. Pandas and Harry swim, but wombats and pigs can't. <b>Space</b> takes a log from a pile or a dam, and lays it down again: across water as a bridge, against bamboo as a ramp, or on the grass as a wall. A bridge or a ramp takes 3 bamboo logs or 1 wooden one, and a ramp goes 2 blocks up. Fish carry things from one bank to the other. Squirrels bury acorns, and new trees grow.</p>
+    <h2 id="overlayTitle">Harry's Burrow Rescue 3D</h2>
+    <div id="overlayText">
+      <p>Harry's treasures are scattered round the yard, and some are buried. Sniff them out, dig them up, and bring everything on his Boplist back to him. Then see him safely to the edge of the yard.</p>
+      <p><b>Q</b> sniff for the nearest item &bull; <b>WASD</b> or arrows to walk and dig &bull; <b>K</b> dig down &bull; <b>I</b> climb up &bull; <b>Space</b> pick up and drop</p>
+      <p><b>V</b> or the scroll wheel changes the view: overhead, third person behind the wombat, or first person through its eyes. Drag to look around.</p>
+      <p>When you're underground, the dirt above you turns see-through. Watch out for holes: you and Harry both fall in them. To get him out, get right below him and bump him up.</p>
+      <p>The first yard is small and quiet. Each one after it is bigger, and somebody new moves in.</p>
+    </div>
     <button id="startBtn" autofocus>Start Digging</button>
   </div>
 
@@ -243,21 +248,18 @@ window.addEventListener('unhandledrejection', e => showError('UNHANDLED: ' + (e.
    ============================================================ */
 
 const BLOCK = 2.5;
-const COLS = 32;
-const ROWS = 24;
-const LAYERS = 9;
+let COLS = 32, ROWS = 24, LAYERS = 9; // of the level that is being played: setYard()
 const SKY = 0;
 const SURFACE = 1;
-const BEDROCK_LAYER = LAYERS - 1;
+let BEDROCK_LAYER = LAYERS - 1;
 const SURFACE_Y = BLOCK;
-const SUBFLOOR_Y = SURFACE_Y - LAYERS * BLOCK - 1; // just below the bedrock layer
 
 const AIR = 0;
 const DIRT = 1;
 const BEDROCK = 3;
 
 let scene, camera, renderer, clock;
-let hemi, sun, lamp, meadow;
+let hemi, sun, lamp, meadow, subFloor;
 let state = 'title';
 let levelIndex = 0;
 let score = 0;
@@ -347,13 +349,57 @@ const ITEM_CATALOG = {
   checkbook: { name: 'Phyllis\'s Checkbook', icon: '📑', color: '#f5f5dc' },
 };
 
+// Every yard is a bit bigger than the one before it, and has somebody new in it.
+// cols, rows, deep: its size, and the layer that is bedrock. surface, hanging: how many of the things on the list lie on the grass and hang in
+// trees; the others are in one of the layers from buried[0] to buried[1]. spares: how likely it is that there is a second one of each.
+// intro: the screen before it. shape: a name in ANIMALS, 'pig', or 'bamboo'
 const LEVELS = [
-  { name: 'Front Yard', items: ['keyboard','mouse','floppy'], thieves: [], harryLeaves: false, rocks: 4 },
-  { name: 'The Garden', items: ['banjo','cd','cassette'], thieves: ['panda'], harryLeaves: true, rocks: 5 },
-  { name: 'Under the Porch', items: ['monitor','record','stuffbox'], thieves: ['panda','panda'], harryLeaves: true, rocks: 6 },
-  { name: 'The Old Shed', items: ['computer','fiddle','printer','checkbook'], thieves: ['panda','kangaroo'], harryLeaves: true, rocks: 7 },
-  { name: 'Down the Gully', items: ['radio','banjo','floppy','cd','cassette'], thieves: ['panda','kangaroo','emu'], harryLeaves: true, rocks: 8 },
-  { name: 'Deep Burrow', items: ['radio','computer','checkbook','banjo','fiddle','stuffbox'], thieves: ['panda','kangaroo','emu','tassie'], harryLeaves: true, rocks: 9 },
+  { name: 'Front Yard', cols: 15, rows: 15, deep: 4, items: ['keyboard','mouse','floppy'], surface: 2, hanging: 0, buried: [1, 1], spares: 0,
+    rocks: 2, trees: [1, 2], boulders: [0, 0], thieves: [], harryLeaves: false },
+  { name: 'The Garden', cols: 18, rows: 16, deep: 5, items: ['banjo','cd','cassette'], surface: 1, hanging: 0, buried: [1, 3], spares: 0,
+    rocks: 4, trees: [2, 3], boulders: [1, 1], thieves: [], harryLeaves: false, pigs: true,
+    intro: { title: 'The pigs move in', who: [{ shape: ['pig'], name: 'The pigs', does: [
+      'Three muddy pigs, and they love to build, always together: little pyramids first, then a shed, a home, and in the end a castle. With a castle come more pigs.',
+      'They play tricks on Harry. If they wall him in, walk into the wall to knock it down.',
+      'They take your rocks away, and any treasure they come across. Get right next to a pig and it drops what it has. If it is in a building already, dig away half of the ground under it: it sinks, and everything comes out.'] }] } },
+  { name: 'Under the Porch', cols: 21, rows: 18, deep: 5, items: ['computer','fiddle','printer','checkbook'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
+    rocks: 7, trees: [4, 5], boulders: [2, 3], thieves: [], harryLeaves: false, pigs: true,
+    intro: { title: 'A bigger yard', text: [
+      'Nobody new this time, but there are <b>four</b> things on Harry\'s list now, and more places to look.',
+      '<b>Up in the trees:</b> one of his things hangs from a branch. Stand right beside the trunk, or right under it, and press <b>Space</b> to shake it loose.',
+      '<b>Spares:</b> some things are there twice. Harry wants only one of each.',
+      '<b>Boulders:</b> nobody can move those. Dig round them, or dig the ground away under one and it drops.'] } },
+  { name: 'The Old Oaks', cols: 23, rows: 19, deep: 5, items: ['monitor','record','stuffbox','banjo'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
+    rocks: 8, trees: [4, 5], boulders: [2, 4], thieves: [], harryLeaves: false, pigs: true, squirrels: true,
+    intro: { title: 'Squirrels in the trees', who: [{ shape: ['squirrel'], name: 'The squirrels', does: [
+      'They live in the trees, and climb over walls. They are no trouble at all.',
+      'Trees drop acorns now, and the squirrels bury them where a new tree can grow. After a minute a sprout comes up, and after five it is full-grown and a new squirrel moves in.',
+      'Tree roots go two levels down, and no wombat gets through them.'] }] } },
+  { name: 'Down the Gully', cols: 25, rows: 20, deep: 6, items: ['radio','banjo','floppy','cd','cassette'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
+    rocks: 10, trees: [5, 7], boulders: [3, 5], thieves: [], harryLeaves: false, pigs: true, squirrels: true, beavers: true,
+    intro: { title: 'Here come the beavers', who: [
+      { shape: ['beaver'], name: 'The beavers', does: [
+        'They gnaw down trees, build a dam, and dig a ditch to the edge of the yard. Then the water comes in, and it runs into every hole and tunnel next to it or below it.',
+        'You can\'t swim, and neither can the pigs. Harry manages two blocks. Dirt or poop (<b>E</b>) holds the water back, but beavers dig dirt away again.',
+        '<b>Logs:</b> take one from a pile or a dam with <b>Space</b>, and lay it across the water with <b>Space</b> for a bridge.'] },
+      { shape: ['fish'], name: 'The fish', does: ['They turn up when a pond gets big enough. What lies on the bank they carry over to the other side.'] }] } },
+  { name: 'The Back Fence', cols: 27, rows: 21, deep: 6, items: ['computer','mouse','fiddle','printer','record'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
+    rocks: 12, trees: [6, 8], boulders: [3, 5], thieves: ['kangaroo','emu'], harryLeaves: true, pigs: true, squirrels: true, beavers: true,
+    intro: { title: 'Thieves over the fence', who: [{ shape: ['kangaroo', 'emu'], name: 'The kangaroo and the emu', does: [
+      'Harry goes for a walk now and then. As soon as he is gone they come over the edge of the yard, for whatever you have dug up and left lying.',
+      'Get right next to a thief and it lets go. If it gets away with the last one of something Harry needs, you have to start the level again.',
+      'Call Harry back with <b>R</b>, keep things in your pouch with <b>P</b>, or block the way with poop (<b>E</b>).'] }] } },
+  { name: 'The Bamboo Grove', cols: 29, rows: 22, deep: 7, items: ['monitor','checkbook','keyboard','cassette','stuffbox'], surface: 1, hanging: 1, buried: [2, 6], spares: 0.4,
+    rocks: 14, trees: [6, 8], boulders: [4, 6], thieves: ['panda','kangaroo','emu'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true,
+    intro: { title: 'The pandas want the yard', who: [{ shape: ['panda'], name: 'The pandas', does: [
+      'They fence the yard off with bamboo, piece by piece. What they own turns dark green, and the more it is, the more pandas there are. The roots go down to the bedrock, so you can\'t dig under it.',
+      'They swim, they climb walls, they push dirt into your holes, and they carry your finds home to their land.',
+      '<b>Ramps:</b> face the bamboo with a log and press <b>Space</b>. A ramp or a bridge takes 3 bamboo logs or 1 wooden one. One ramp goes 2 blocks up, and tall bamboo takes more. Harry can\'t jump down more than 1 block, so he may need one on the other side too.'] }] } },
+  { name: 'The Whole Yard', cols: 32, rows: 24, deep: 8, items: ['radio','computer','checkbook','banjo','fiddle','stuffbox'], surface: 1, hanging: 2, buried: [2, 7], spares: 0.4,
+    rocks: 18, trees: [7, 9], boulders: [4, 7], thieves: ['panda','kangaroo','emu','tassie'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true,
+    intro: { title: 'The whole yard', who: [{ shape: ['tassie'], name: 'The Tasmanian devil', does: [
+      'One more thief comes over the fence with the kangaroo and the emu when Harry is away.'] }], text: [
+      'This is the last and the biggest yard, with everybody in it, <b>six</b> things on the list, and the bedrock 8 levels down. Good luck!'] } }
 ];
 
 // Sound
@@ -599,14 +645,6 @@ function initThree() {
     fill.position.set(-20, 10, -10);
     scene.add(fill);
 
-    // Sub-floor
-    const subGeo = new THREE.BoxGeometry(COLS * BLOCK + 10, 1, ROWS * BLOCK + 10);
-    const subMat = new THREE.MeshStandardMaterial({ color: 0x2a1d16, roughness: 1.0 });
-    const subFloor = new THREE.Mesh(subGeo, subMat);
-    subFloor.position.y = SUBFLOOR_Y - 0.5;
-    subFloor.receiveShadow = true;
-    scene.add(subFloor);
-
     updateCamera();
 
     window.addEventListener('resize', onResize);
@@ -648,19 +686,6 @@ function initThree() {
       // Lines vs pixels; a trackpad pinch arrives as a tiny ctrl+wheel
       zoomView(e.deltaY * (e.deltaMode === 1 ? 33 : e.ctrlKey ? 8 : 1));
     }, { passive: false });
-
-    // Extra ground outside the yard, so close views have a horizon
-    const around = new THREE.Shape();
-    around.moveTo(-250, -250); around.lineTo(250, -250); around.lineTo(250, 250); around.lineTo(-250, 250);
-    const yard = new THREE.Path();
-    const yx = COLS * BLOCK / 2, yz = ROWS * BLOCK / 2;
-    yard.moveTo(-yx, -yz); yard.lineTo(-yx, yz); yard.lineTo(yx, yz); yard.lineTo(yx, -yz);
-    around.holes.push(yard);
-    meadow = new THREE.Mesh(new THREE.ShapeGeometry(around), new THREE.MeshLambertMaterial({ color: 0x4d7340, transparent: true, opacity: 0 }));
-    meadow.rotation.x = -Math.PI / 2;
-    meadow.position.y = -0.02;
-    meadow.receiveShadow = true;
-    scene.add(meadow);
 
     // Headlamp for looking around tunnels; always present so shaders never need rebuilding
     lamp = new THREE.PointLight(0xffdca8, 0, 20, 1.3);
@@ -3506,6 +3531,42 @@ function drawPrints(lowest) {
 }
 
 // Level setup
+function setYard({ cols, rows, deep }) {
+  // Another size and depth for the next level, and everything that goes by it
+  COLS = cols; ROWS = rows; BEDROCK_LAYER = deep; LAYERS = deep + 1;
+  EDGES = findEdges();
+  // A small yard has room for less of everything. 1 is a yard of 32 by 24
+  const share = COLS * ROWS / 768, part = n => Math.round(n * share);
+  MIN_YARD = part(170); MAX_BAMBOO = part(110); MAX_TREES = Math.max(5, part(12));
+  POND_MAX = part(90); YOUNG_POND_MAX = part(30); DAMS_MAX = part(24);
+  MAX_COLONIES = share < 0.65 ? 2 : share < 0.8 ? 3 : 4;
+  MAX_HOUSES = share < 0.5 ? 3 : share < 0.8 ? 4 : 5;
+  MAX_PIGS = share < 0.5 ? 9 : share < 0.8 ? 15 : 21;
+  // The ground is made anew: the bedrock may be in another layer
+  for (const lm of layerMeshes) if (lm) {
+    for (const m of [lm.faces, lm.cap]) { scene.remove(m); m.geometry.dispose(); }
+    lm.mats.forEach(m => m.dispose());
+  }
+  layerMeshes = [];
+  dirtyLayers.clear();
+  while (rootwork.children.length) rootwork.remove(rootwork.children[0]);
+  if (rootShape) rootShape.geometry.dispose();
+  rootShape = null;
+  if (subFloor) for (const m of [subFloor, meadow]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+  subFloor = new THREE.Mesh(new THREE.BoxGeometry(COLS * BLOCK + 10, 1, ROWS * BLOCK + 10), new THREE.MeshStandardMaterial({ color: 0x2a1d16, roughness: 1 }));
+  subFloor.position.y = SURFACE_Y - LAYERS * BLOCK - 1.5; // just below the bedrock
+  subFloor.receiveShadow = true;
+  // Extra ground outside the yard, so close views have a horizon
+  const around = new THREE.Shape(), hole = new THREE.Path(), yx = COLS * BLOCK / 2, yz = ROWS * BLOCK / 2;
+  around.moveTo(-250, -250); around.lineTo(250, -250); around.lineTo(250, 250); around.lineTo(-250, 250);
+  hole.moveTo(-yx, -yz); hole.lineTo(-yx, yz); hole.lineTo(yx, yz); hole.lineTo(yx, -yz);
+  around.holes.push(hole);
+  meadow = new THREE.Mesh(new THREE.ShapeGeometry(around), new THREE.MeshLambertMaterial({ color: 0x4d7340, transparent: true, opacity: 0 }));
+  meadow.rotation.x = -Math.PI / 2;
+  meadow.position.y = -0.02;
+  meadow.receiveShadow = true;
+  scene.add(subFloor, meadow);
+}
 async function initLevel(idx) {
   if (!scene) {
     showError('initLevel called before scene was ready.');
@@ -3523,6 +3584,7 @@ async function initLevel(idx) {
   scentItem = null;
   setSharpness(bestSharpness());
   const cfg = LEVELS[idx];
+  setYard(cfg);
 
   // Init grid: everything dirt, then carve out sky as air
   grid = [];
@@ -3589,7 +3651,7 @@ async function initLevel(idx) {
 
   // Place pushable rocks (underground only, above bedrock)
   let placed = 0;
-  while (placed < cfg.rocks * 2) {
+  while (placed < cfg.rocks) {
     const c = randInt(1, COLS-2);
     const r = randInt(1, ROWS-2);
     const l = randInt(SURFACE + 1, BEDROCK_LAYER - 1);
@@ -3605,7 +3667,7 @@ async function initLevel(idx) {
 
   // Trees on random grass cells (not in starting area)
   // Big trees: 3–5 blocks tall, base diameter == height, so they occupy a circular footprint
-  const treeCount = randInt(7, 9);
+  const treeCount = randInt(...cfg.trees);
   for (let i = 0; i < treeCount; i++) {
     const height = randInt(3, 5);
     const radius = height / 2;
@@ -3638,37 +3700,30 @@ async function initLevel(idx) {
     }
   }
 
-  // Items: BopList items plus decoy duplicates; some go in trees, rest underground
-  const itemSpawns = cfg.items.slice();
-  cfg.items.forEach(type => {
-    if (Math.random() < 0.4) itemSpawns.push(type);
-  });
-  itemSpawns.sort(() => Math.random() - 0.5);
-
-  const availableTrees = trees.slice();
-  const treeIndices = new Set();
-  const maxTreeItems = Math.min(2, itemSpawns.length, availableTrees.length);
-  while (treeIndices.size < maxTreeItems) {
-    treeIndices.add(randInt(0, itemSpawns.length - 1));
-  }
-
-  const idxLevelDepth = idx; // level 1 buries things 1-3 layers down, later levels go deeper
-  itemSpawns.forEach((type, idx) => {
-    let c, r, l, inTree = false, attempts = 0;
+  // Harry's things: some lie on the grass, some hang in trees, and the others are buried. In later levels there are spares as well
+  const wanted = cfg.items.slice().sort(() => Math.random() - 0.5), spares = cfg.spares ? cfg.items.filter(() => Math.random() < cfg.spares) : [];
+  const availableTrees = trees.slice().sort(() => Math.random() - 0.5), lying = [];
+  [...wanted, ...spares].forEach((type, n) => {
+    let c, r, l, inTree = false, onGrass = false, attempts = 0;
     let treeOffset = null;
-    if (treeIndices.has(idx) && availableTrees.length > 0) {
-      const treeIdx = availableTrees.length === 1 ? 0 : randInt(0, availableTrees.length - 1);
-      const tree = availableTrees.splice(treeIdx, 1)[0];
+    if (n < cfg.surface) {
+      const far = (cc, rr) => isOpenGround(cc, rr) && Math.hypot(cc - sc, rr - sr) > 3.5 && !treeAt(cc, rr, SKY) && lying.every(o => Math.hypot(cc - o.c, rr - o.r) > 4);
+      const spot = nearestOpenGround(randInt(1, COLS - 2), randInt(1, ROWS - 2), far) || randomOpenGround();
+      ({ c, r } = spot);
+      l = SKY; onGrass = true;
+      lying.push(spot);
+    } else if (n < cfg.surface + cfg.hanging && availableTrees.length) {
+      const tree = availableTrees.pop();
       c = tree.c; r = tree.r; l = SURFACE; inTree = true;
       treeOffset = tree.hook;
     } else {
       do {
         c = randInt(1, COLS-2);
         r = randInt(1, ROWS-2);
-        l = randInt(SURFACE + 1, Math.min(SURFACE + 3 + idxLevelDepth, BEDROCK_LAYER - 1));
+        l = randInt(...cfg.buried);
         attempts++;
-      } while ((grid[l][r][c] !== DIRT || itemAt(c, r, l) || rockAt(c, r, l) || boulderOccupies(c, r, l) || treeAt(c, r, l)) && attempts < 200);
-      if (attempts >= 200) grid[l][r][c] = DIRT;
+      } while ((grid[l][r][c] !== DIRT || shaftZone(c, r) || itemAt(c, r, l) || rockAt(c, r, l) || boulderOccupies(c, r, l) || treeAt(c, r, l)) && attempts < 400);
+      if (attempts >= 400) grid[l][r][c] = DIRT;
     }
     const mesh = createItemMesh(type);
     if (inTree && treeOffset) {
@@ -3678,14 +3733,14 @@ async function initLevel(idx) {
       mesh.visible = true;
     } else {
       mesh.position.set(worldX(c), getFloorY(c, r, l), worldZ(r));
-      mesh.visible = false;
+      mesh.visible = onGrass;
     }
     scene.add(mesh);
-    items.push({ type, c, r, l, mesh, found: inTree, stolen: false, delivered: false, inPouch: false, inTree, treeOffset });
+    items.push({ type, c, r, l, mesh, found: inTree || onGrass, untouched: onGrass, stolen: false, delivered: false, inPouch: false, inTree, treeOffset });
   });
 
   // Boulders: 2x2 immovable obstacles on surface or underground
-  const boulderCount = randInt(4, 7);
+  const boulderCount = randInt(...cfg.boulders);
   for (let i = 0; i < boulderCount; i++) {
     let c, r, l, attempts = 0;
     do {
@@ -3778,15 +3833,21 @@ async function initLevel(idx) {
   // AI Wombat
   clearPigs();
   const at = randomOpenGround(wombat, harry);
-  aiWombat = addPig(null, 0, at.c, at.r);
-  for (let n = 1; n < 3; n++) addPig(aiWombat, n, at.c, at.r);
+  aiWombat = {};
+  if (cfg.pigs) {
+    aiWombat = addPig(null, 0, at.c, at.r);
+    for (let n = 1; n < 3; n++) addPig(aiWombat, n, at.c, at.r);
+  } else setCameraTarget('player');
 
   // Thieves cleanup (will be spawned when Harry leaves)
   thieves.forEach(t => scene.remove(t.mesh));
   thieves = [];
-  settlePandas();
-  settleBeavers();
-  settleSquirrels();
+  clearPandas();
+  if (cfg.pandas) settlePandas();
+  if (cfg.beavers) settleBeavers();
+  if (cfg.squirrels) settleSquirrels();
+  for (const type of cfg.thieves) if (type !== 'panda') figureOf(type); // made now, so that the game does not stop for a moment when they turn up
+  for (const [id, here] of [['pigRow', cfg.pigs], ['followAiBtn', cfg.pigs], ['beaverRow', cfg.beavers], ['pandaRow', cfg.pandas]]) document.getElementById(id).classList.toggle('hidden', !here);
 
   rebuildBlocks();
   updateUI();
@@ -3806,7 +3867,8 @@ async function startGame() {
   const retry = state === 'gameover';
   score = retry ? levelStartScore : 0;
   state = 'loading';
-  await initLevel(retry ? levelIndex : 0);
+  if (!retry) return enterLevel(firstLevel);
+  await initLevel(levelIndex);
   state = 'playing';
 }
 
@@ -3816,15 +3878,63 @@ async function nextLevel() {
     sfx('win');
     showOverlay('You did it!', 'Every item on Harry\'s Boplist is safe in the wheelbarrow. Harry is one happy wombat-herd.', 'Play Again');
   } else {
-    await initLevel(levelIndex + 1);
-    state = 'playing';
+    await enterLevel(levelIndex + 1);
   }
 }
+async function enterLevel(idx) {
+  // The yard is there already, behind the screen that says who is new in it
+  await initLevel(idx);
+  if (LEVELS[idx].intro) { state = 'intro'; showIntro(idx); } else state = 'playing';
+}
+function showIntro(idx) {
+  const { title, who = [], text = [] } = LEVELS[idx].intro;
+  showOverlay('Level ' + (idx + 1) + ': ' + title, who.map(w => '<div class="newcomer"><div class="faces"></div><div><h3>' + w.name + '</h3>' + w.does.map(t => '<p>' + t + '</p>').join('') + '</div></div>').join('') + text.map(t => '<p>' + t + '</p>').join(''), 'Start Digging');
+  document.querySelectorAll('#overlayText .faces').forEach((el, i) => who[i].shape.forEach(type => el.append(portrait(type))));
+  document.getElementById('overlay').scrollTop = 0;
+}
+const faces = {}; // pictures of the animals, taken once
+function portrait(type) {
+  if (faces[type]) return faces[type];
+  const size = 360, picture = document.createElement('canvas'), target = new THREE.WebGLRenderTarget(size, size), stage = new THREE.Scene(), eye = new THREE.PerspectiveCamera(28, 1, 0.1, 60);
+  picture.width = picture.height = size;
+  picture.setAttribute('role', 'img');
+  picture.setAttribute('aria-label', type);
+  const figure = type === 'pig' ? createPig() : type === 'bamboo' ? SHAPES.bamboo() : ANIMALS[type]();
+  if (figure.userData.pose) figure.userData.pose({});
+  if (figure.userData.grow) figure.userData.grow(LEAFY);
+  const light = new THREE.DirectionalLight(0xfff2dd, 0.9);
+  light.position.set(3, 6, 5);
+  stage.add(figure, light, new THREE.HemisphereLight(0xcfe4ff, 0x6a5a44, 0.75));
+  figure.rotation.y = 0.75;
+  figure.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(figure), middle = box.getCenter(new THREE.Vector3()), far = box.getSize(new THREE.Vector3()).length() / 2 / Math.sin(14 * Math.PI / 180) * 0.74;
+  eye.position.set(middle.x, middle.y + far * 0.22, middle.z + far * 0.97);
+  eye.lookAt(middle);
+  const { autoUpdate, needsUpdate } = renderer.shadowMap, color = renderer.getClearColor(new THREE.Color()).clone(), alpha = renderer.getClearAlpha();
+  renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
+  renderer.setRenderTarget(target);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(stage, eye);
+  const dots = new Uint8Array(size * size * 4), image = new ImageData(size, size);
+  renderer.readRenderTargetPixels(target, 0, 0, size, size, dots);
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(color, alpha);
+  Object.assign(renderer.shadowMap, { autoUpdate, needsUpdate });
+  for (let y = 0; y < size; y++) image.data.set(dots.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4); // it comes upside down
+  picture.getContext('2d').putImageData(image, 0, 0);
+  target.dispose();
+  return faces[type] = picture;
+}
+// ?level=5 in the address starts there
+const firstLevel = clamp((parseInt((/[?&#]level=(\d+)/.exec(location.search + location.hash) || [])[1], 10) || 1) - 1, 0, LEVELS.length - 1);
 
 function overlayOpen() { return !document.getElementById('overlay').classList.contains('hidden'); }
 function showOverlay(title, text, btn) {
-  document.getElementById('overlay').querySelector('h2').textContent = title;
-  document.getElementById('overlay').querySelector('p').innerHTML = text;
+  document.getElementById('overlayTitle').textContent = title;
+  document.getElementById('overlayText').innerHTML = text;
+  const credits = document.querySelector('#overlay .credits');
+  if (credits) credits.style.display = 'none'; // they are on the first screen
   document.getElementById('startBtn').textContent = btn;
   document.getElementById('overlay').classList.remove('hidden');
   document.getElementById('ui').inert = true; // keep Tab inside the overlay
@@ -3841,6 +3951,13 @@ function showMessage(text) {
 }
 
 document.getElementById('startBtn').addEventListener('click', async () => {
+  if (state === 'intro') {
+    document.getElementById('startBtn').blur();
+    document.getElementById('overlay').classList.add('hidden');
+    document.getElementById('ui').inert = false;
+    state = 'playing';
+    return showMessage(LEVELS[levelIndex].name);
+  }
   await startGame();
 });
 
@@ -5006,9 +5123,10 @@ function finishLevel() {
 }
 
 function checkDeliveries() {
+  for (const item of [carriedItem, pouchItem]) if (item) item.untouched = false;
   if (state !== 'playing' || harry.fallen || !harry.group.visible || !hasFooting(harry.c, harry.r, harry.l) && !(harry.l === SKY && swimsAt(harry.c, harry.r))) return; // not while he is away or falling
   for (const item of [...items].sort((a, b) => (a === carriedItem) - (b === carriedItem))) { // the one in the mouth last, for he shows what he got last
-    if (!item.found || item.delivered || item.stolen || item.inTree || item.refused) continue;
+    if (!item.found || item.delivered || item.stolen || item.inTree || item.refused || item.untouched) continue; // what lies about from the start is for your wombat to bring
     // A held item is wherever the wombat is, not where it was dug up
     const isHeld = (item === carriedItem || item === pouchItem);
     if ((isHeld ? wombat.l : item.l) > SURFACE || !isHeld && !isWanted(item.type)) continue; // he leaves spares lying
@@ -5594,7 +5712,8 @@ function wayTo(a, goals, open) {
   }
   return null;
 }
-const EDGES = Array.from({ length: ROWS * 2 }, (_, i) => ({ c: i % 2 ? COLS - 1 : 0, r: i >> 1 })); // where one can leave the yard
+let EDGES = []; // where one can leave the yard
+function findEdges() { return Array.from({ length: ROWS * 2 }, (_, i) => ({ c: i % 2 ? COLS - 1 : 0, r: i >> 1 })); }
 function anyOf(list) { return list[Math.floor(Math.random() * list.length)]; }
 function poopAt(c, r) { return poopWalls.some(w => w.c === c && w.r === r && w.l === SURFACE); }
 function cluttered(c, r) { return poopAt(c, r) || !!itemAt(c, r, SKY); } // poop or a thing lies on the grass there
@@ -5740,11 +5859,12 @@ function updateThieves(dt) {
 // ---- Pandas and bamboo ----
 // Two pandas live in the yard. They stroll, rest, munch bamboo, plant more of it and push dirt cubes into holes. The first time
 // they bump into each other, a baby arrives. What a panda is up to is its job: where to go, and what to do there.
-const MAX_GARDEN = 16, MAX_BAMBOO = 110; // plants: so many for food, and so many with all the fences
+const MAX_GARDEN = 16;
+let MAX_BAMBOO = 110; // plants: so many for food, and so many with all the fences
 const BAMBOO_RATE = 0.2 / 60, BAMBOO_TALL = 5; // blocks: so much it grows in a second, and how tall it gets. That takes 25 minutes
 const BITE = 0.35;                     // blocks that a panda eats in one sitting
 const LEAFY = 1.3;                     // the leaves are in the topmost blocks
-const MIN_YARD = 170;                  // cells that the pandas always leave to the others
+let MIN_YARD = 170;                  // cells that the pandas always leave to the others
 const PANDA_PACE = 1.4, PANDA_HURRY = 3; // cells a second
 const grove = new THREE.Group(); // all plants, so that they fade together. The ones that are not planted are invisible, to be used again
 let pandas = [];  // the two grown-ups, then the baby
@@ -6121,7 +6241,6 @@ function settlePandas() {
   fillWait = 5 + Math.random() * 3;
   meetWait = 25 + Math.random() * 15;
   figureOf('panda', 2, 0.5); // made now, so that the game does not stop for a moment when they turn up
-  for (const type of LEVELS[levelIndex].thieves) if (type !== 'panda') figureOf(type);
 }
 
 function updatePandas(dt) {
@@ -7112,8 +7231,8 @@ function drawWater(under, fl) {
 // Three of them. First they build a dam a little way into the yard, then they dig a ditch from there to the edge, and in comes the water. After
 // that they dig all round the dam, to make it an island. Two young beavers come out of it then, and start a dam of their own. The old ones dig
 // the banks away and build more dams, for a bigger pond.
-const POND_MAX = 90, YOUNG_POND_MAX = 30, DAMS_MAX = 24; // cells. The ponds of the later colonies stay smaller
-const MAX_COLONIES = 4; // with two beavers in each but the first, that makes nine
+let POND_MAX = 90, YOUNG_POND_MAX = 30, DAMS_MAX = 24; // cells. The ponds of the later colonies stay smaller
+let MAX_COLONIES = 4; // with two beavers in each but the first, that makes nine
 let beavers = [];
 let colonies = []; // { stream, pond }. stream: { dams: cells, path: cells from the dam to the edge, ring, flowing, dug, island }
 let nibbled = 0;   // when they may gnaw bamboo again
@@ -7633,7 +7752,8 @@ const STUMP_TICKS = 4 * 60 * 60; // a stump that is left alone for so long grows
 const SPROUT_TICKS = 60 * 60, TREE_STEPS = 5; // it grows in so many steps, the first one being the sprout
 const FELL_FROM = 0.75; // beavers leave a tree alone until it has this much of its full size
 const MAX_SQUIRRELS = 10;
-const MAX_TREES = 12, MAX_ACORNS = 10; // with more trees than that the squirrels eat the acorns
+let MAX_TREES = 12;
+const MAX_ACORNS = 10; // with more trees than that the squirrels eat the acorns
 let squirrels = [];
 let acorns = []; // on the grass: { c, r, mesh }
 let seeds = [];  // buried: { c, r, tick, mesh }
@@ -7646,7 +7766,7 @@ function createAcorn() {
 }
 function dropAcorn(c, r) {
   // From a tree at this place
-  if (acorns.length >= MAX_ACORNS) return;
+  if (acorns.length >= MAX_ACORNS || !LEVELS[levelIndex].squirrels) return;
   const a = Math.random() * Math.PI * 2, far = 1 + Math.random() * 1.5;
   const free = (cc, rr) => isGrass(cc, rr) && solidAt(cc, rr, SURFACE) && !rootedAt(cc, rr) && !pileAt(cc, rr) && !acorns.some(q => q.c === cc && q.r === rr);
   const spot = nearestOpenGround(c + Math.cos(a) * far, r + Math.sin(a) * far, free);
@@ -8303,7 +8423,7 @@ const BUILDINGS = [
     return all;
   } }
 ];
-const MAX_HOUSES = 5; // in one yard
+let MAX_HOUSES = 5; // in one yard
 function houseSlots(c, r, { cells, bricks }) {
   // From the ground up, and round and round, so that it doesn't run to and fro
   const angle = s => Math.atan2(s.r - r - (cells - 1) / 2, s.c - c - (cells - 1) / 2);
@@ -8556,7 +8676,7 @@ function digUp() {
 // ---- Teams of pigs ----
 // Pigs work in threes. With every castle come six more: three that live in it, look after it, and fill it with things, and three that go and
 // build something else. What a team is up to is kept by its leader, and the other two read it there.
-const MAX_PIGS = 21;
+let MAX_PIGS = 21;
 let pigsToCome = [], sleepers = []; // the ones that are asleep in their castle are out of the game for that time
 function teamOf(w) { const lead = w.lead || w; return pigs.filter(q => (q.lead || q) === lead); }
 function leaders() { return [...new Set(pigs.map(q => q.lead || q))]; }
@@ -8816,7 +8936,7 @@ function eachPig(work) {
   // Everything about a pig is written for aiWombat, so each of them is that for a moment
   const lead = aiWombat;
   for (const pig of pigs.slice()) { aiWombat = pig; work(); }
-  aiWombat = pigs.includes(lead) ? lead : pigs[0];
+  aiWombat = pigs.includes(lead) ? lead : pigs[0] || lead;
 }
 function updateAIWombat(dt) {
   if (!aiWombat.mesh) return;
