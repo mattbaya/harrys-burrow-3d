@@ -1,0 +1,5 @@
+# Browsers keep a copy of the game, but ask on every visit whether it has changed.
+# Without this they guess how long their copy is good for, and players see an old version.
+<IfModule mod_headers.c>
+  Header set Cache-Control "no-cache"
+</IfModule>

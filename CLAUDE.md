@@ -230,14 +230,14 @@ A script that plays thousands of ticks without a pause can freeze a Chrome tab: 
 
 Commit and push first, so that the live version is always one that is on GitHub. Only deploy when the user asks for it.
 
-Back up what is there, then copy the game file, the notes, and the three small model files. Run this on the web server, in an up-to-date clone (`git pull --ff-only`):
+Back up what is there, then copy the game file, the notes, `.htaccess`, and the three small model files. Run this on the web server, in an up-to-date clone (`git pull --ff-only`):
 
 ```bash
 live=~/phred.boppers.net/harrys-burrow-3d
 cp -a "$live" ~/harrys-burrow-3d-backup-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$live/models"
-cp models/*.glb "$live/models/"
-cp README.md CLAUDE.md index.html "$live/"
+cp -p models/*.glb "$live/models/"
+cp README.md CLAUDE.md index.html .htaccess "$live/"
 ```
 
 Then check that the site serves exactly what is in the clone. No output means that all is well:
@@ -249,7 +249,9 @@ for f in index.html models/harry.glb models/tree.glb models/wombat.glb; do
 done
 ```
 
-To go back to an older version, copy the files from its backup over the live ones. Players who still see the old game need a hard refresh (Ctrl+Shift+R, or Cmd+Shift+R on a Mac).
+To go back to an older version, copy the files from its backup over the live ones.
+
+`.htaccess` makes browsers ask on every visit whether a file has changed (`Cache-Control: no-cache`), so players get a new version right away. What hasn't changed isn't downloaded again; `cp -p` keeps the dates of the models, because a new date counts as a change. Only somebody who last played before 27 December 2026 may need one hard refresh (Ctrl+Shift+R, or Cmd+Shift+R on a Mac).
 
 Live URL: https://phred.boppers.net/harrys-burrow-3d/
 
