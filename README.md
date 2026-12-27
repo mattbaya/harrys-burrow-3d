@@ -18,7 +18,7 @@ The 3D models are about 3 MB together. If you start before they have arrived, th
 
 ## How to play
 
-1. Press `Q` to sniff out the nearest item on the BopList. A marker shows through the dirt, and the hint at the bottom of the screen says which keys lead there, such as `3×D · 2×W · 4×K (down)`.
+1. Walk about: the wombat smells anything on the BopList that is buried within three blocks of it, down as well as sideways. It then shows through the dirt, at the bottom of a green shaft that marks where to dig, with one frame for each block down. Press `Q` to sniff out the nearest item from anywhere in the yard. The hint at the bottom of the screen says which keys lead there, such as `3×D · 2×W · 4×K (down)`.
 2. Dig your way to it and pick it up with `Space`.
 3. Drag it back to Harry. Walking up next to him hands it over, and he keeps it in his hand until you bring him the next thing.
 4. Deliver everything on the list to finish the level. Harry does a little dance, and the next level begins. There are eight levels.
@@ -43,7 +43,7 @@ If a thief gets out of the yard with something Harry still needs, and there is n
 
 | Ability | Effect |
 |---------|--------|
-| `Q` | Sniff out the nearest item on the list |
+| `Q` | Sniff out the nearest item on the list, however far away. It then shows through the dirt |
 | `E` | Drop a cube-shaped poop wall behind you |
 | `R` | Call Harry back when he wanders off |
 
