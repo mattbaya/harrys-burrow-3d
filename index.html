@@ -8315,6 +8315,7 @@ const SPROUT_TICKS = 60 * 60, TREE_STEPS = 5; // it grows in so many steps, the 
 const FELL_FROM = 0.75; // beavers leave a tree alone until it has this much of its full size
 const MAX_SQUIRRELS = 10;
 let MAX_TREES = 12;
+const FEW_TREES = 4; // with fewer than that in the yard, they aren't choosy about the place
 const MAX_ACORNS = 10; // with more trees than that the squirrels eat the acorns
 let squirrels = [];
 let acorns = []; // on the grass: { c, r, mesh }
@@ -8361,10 +8362,11 @@ function squirrelMay(q, c, r) {
   if (c < 0 || c >= COLS || r < 0 || r >= ROWS || !(solidAt(c, r, SURFACE) || bridgeAt(c, r)) || boulderOccupies(c, r, SURFACE) || houseAt(c, r, SKY) || rockAt(c, r, SURFACE)) return false;
   return !someoneAt(c, r, q) && !squirrels.some(o => o !== q && o.c === c && o.r === r);
 }
-function goodForTree(c, r) {
-  // Room for a tree: open grass, away from other trees, and it doesn't close the only way for anybody
+function goodForTree(c, r, snug = false) {
+  // Room for a tree: open grass, away from other trees, bamboo, and buildings. snug: only just away from other trees
   if (!freeForBuilding(c, r) || cluttered(c, r) || shaftZone(c, r) || bySite(c, r) || c < 1 || c > COLS - 2 || r < 1 || r > ROWS - 2) return false;
-  if ([...trees, ...seeds, ...stumps].some(t => Math.hypot(t.c - c, t.r - r) < 3.2) || !roomForRoots(c, r)) return false;
+  if ([...trees, ...seeds, ...stumps].some(t => Math.hypot(t.c - c, t.r - r) < (snug ? 2.2 : 3.2)) || !roomForRoots(c, r)) return false;
+  if (snug) return true;
   for (let i = 0; i < 9; i++) if (rootedAt(c + i % 3 - 1, r + Math.floor(i / 3) - 1) || houseAt(c + i % 3 - 1, r + Math.floor(i / 3) - 1, SKY)) return false;
   return true;
 }
@@ -8382,6 +8384,25 @@ function roomRound(c, r) {
   }
   return true;
 }
+function snugRound(c, r) {
+  // With hardly a tree left in the yard they make do with less: five of the eight blocks open, all in one row round it, so that
+  // whoever walked across here can still walk round the tree
+  const round = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]].map(([dc, dr]) => [c + dc, r + dr]);
+  if (round.some(([cc, rr]) => spanAt(cc, rr) || hasRamp(cc, rr))) return false; // someone has to get on and off those
+  const open = round.map(([cc, rr]) => isOpenGround(cc, rr) && solidAt(cc, rr, SURFACE) && !poopAt(cc, rr) && !pileAt(cc, rr));
+  return open.filter(o => o).length >= 5 && open.filter((o, i) => o && !open[(i + 1) % 8]).length === 1;
+}
+function yardTrees(young = false) {
+  // What stands behind the pandas' fence is lost to the yard. young: with the stumps, and the acorns that are about to come up
+  return [...trees, ...young ? stumps : [], ...young ? seeds.filter(s => s.tick < 2 * SPROUT_TICKS) : []].filter(t => !claimedAt(t.c, t.r) && !rootedAt(t.c, t.r)).length;
+}
+function enoughTrees(young = false) {
+  // However many the pandas have fenced in, there may be half of MAX_TREES outside
+  const all = trees.length + (young ? stumps.length + seeds.filter(s => s.tick < 2 * SPROUT_TICKS).length : 0);
+  return all >= MAX_TREES && yardTrees(young) >= MAX_TREES / 2;
+}
+function roomForTree(c, r) { return roomRound(c, r) || yardTrees() < FEW_TREES && snugRound(c, r); }
+function canBury(c, r) { return goodForTree(c, r) && roomRound(c, r) || yardTrees() < FEW_TREES && goodForTree(c, r, true) && snugRound(c, r); }
 function keepsWaysOpen(c, r) {
   const shut = (cc, rr) => cc === c && rr === r;
   return [harry].every(o => o.l !== SKY || o.c === c && o.r === r || roomToWalk(o, shut) >= roomToWalk(o, () => false) - 1);
@@ -8390,15 +8411,17 @@ function squirrelJob(q) {
   const open = (c, r) => squirrelMay(q, c, r), now = frameCount, shy = key => (q.shy.get(key) || 0) > now;
   if (q.nut) {
     // Only where a tree can really grow. If there is no such place just now, it holds on to the acorn and looks again
-    const full = trees.length + seeds.filter(s => s.tick < 2 * SPROUT_TICKS).length + stumps.length >= MAX_TREES;
-    const near = full ? [] : [...cellsRound(q, open)].filter(s => s.steps > 2 && goodForTree(s.c, s.r) && roomRound(s.c, s.r));
+    const full = enoughTrees(true);
+    let near = full ? [] : [...cellsRound(q, open)].filter(s => s.steps > 2 && canBury(s.c, s.r));
+    const roomy = near.filter(s => goodForTree(s.c, s.r) && roomRound(s.c, s.r));
+    if (roomy.length) near = roomy;
     const damp = near.filter(s => nearWater(s.c, s.r)), dry = near.filter(s => !damp.includes(s)); // by the water first, for there they grow faster
     for (let i = 0; i < 12 && near.length; i++) {
       const from = damp.length && i < 8 ? damp : dry.length ? dry : damp;
       if (!from.length) break;
       const { c, r } = from.splice(randInt(0, Math.min(from.length, 60) - 1), 1)[0]; // rather not at the other end of the yard
       if (!keepsWaysOpen(c, r)) continue;
-      return { what: 'bury', c, r, time: 2.2, dig: true, ok: () => goodForTree(c, r) && roomRound(c, r), done: () => {
+      return { what: 'bury', c, r, time: 2.2, dig: true, ok: () => canBury(c, r), done: () => {
         const mesh = solid([[ball(0.42, 9), '#6b482b', 0, 0, 0, 0, 0, 0, 1, 0.4, 1], [ball(0.12, 6), '#533722', 0.4, 0.03, 0.2], [ball(0.1, 6), '#75522f', -0.35, 0.03, -0.28]]);
         mesh.position.set(worldX(c), 0, worldZ(r));
         scene.add(mesh);
@@ -8549,7 +8572,7 @@ function growTrees() {
   for (const s of seeds.slice()) {
     s.tick++;
     const gone = !solidAt(s.c, s.r, SURFACE) || !!houseAt(s.c, s.r, SKY); // dug up, or built over
-    const time = s.tick >= SPROUT_TICKS && frameCount % 30 === 0 && trees.length < MAX_TREES && roomRound(s.c, s.r); // it waits in the ground until there is room
+    const time = s.tick >= SPROUT_TICKS && frameCount % 30 === 0 && !enoughTrees() && roomForTree(s.c, s.r); // it waits in the ground until there is room
     if (!gone && !(time && isOpenOrTheirs(s.c, s.r) && !someoneAt(s.c, s.r) && !cluttered(s.c, s.r) && !pileAt(s.c, s.r) && !cubesIn(s.c, s.r, SURFACE) && roomForRoots(s.c, s.r) && keepsWaysOpen(s.c, s.r))) continue;
     seeds = seeds.filter(o => o !== s);
     discard(s.mesh);

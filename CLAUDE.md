@@ -146,7 +146,7 @@ harrys-burrow-3d/
 ### Squirrels and trees
 
 - `updateSquirrels()`: acorns drop (`dropAcorn()`), a squirrel fetches one and buries it (`seeds`), and `growTrees()` makes a tree of it in `TREE_STEPS` steps of `SPROUT_TICKS`. A tree that has grown has `full` and `size`; the ones from the start of a level have neither. Beavers ask `fullEnough()`.
-- A new tree must not shut anybody in (`goodForTree()`, `keepsWaysOpen()`), and there has to be solid earth for its roots (`roomForRoots()`). An acorn waits until the eight cells round it are open (`roomRound()`). `nearWater()` doubles how fast a tree grows, and squirrels look there first.
+- A new tree must not shut anybody in (`goodForTree()`, `keepsWaysOpen()`), and there has to be solid earth for its roots (`roomForRoots()`). An acorn waits until the eight cells round it are open (`roomRound()`). `enoughTrees()` is when they stop planting: `MAX_TREES` in all, but at least half of that outside panda land (`yardTrees()`). With fewer than `FEW_TREES` out there, `canBury()` also takes a spot with five open cells in one row round it (`snugRound()`), which can't cut anybody off. `nearWater()` doubles how fast a tree grows, and squirrels look there first.
 - `treeAt()` is true for trunks, stumps, and roots, down to `ROOTS_DOWN_TO`. `drawTreeRoots()` draws the roots while the camera is below the grass. `leaveStump()` puts a stump in `stumps`; after `STUMP_TICKS` it is a sapling again, and beavers may grub it out first.
 
 ### The pigs (`aiWombat`)
