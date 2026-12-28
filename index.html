@@ -397,7 +397,8 @@ const LEVELS = [
     intro: { title: 'The pandas want the yard', who: [{ shape: ['panda'], name: 'The pandas', does: [
       'They fence the yard off with bamboo, piece by piece. What they own turns dark green, and the more it is, the more pandas there are. The roots go down to the bedrock, so you can\'t dig under it.',
       'They swim, they climb walls, they push dirt into your holes, they fill in any water on their land, and they carry your finds home to their land.',
-      '<b>Ramps:</b> face the bamboo with a log and press <b>Space</b>. A ramp or a bridge takes 3 bamboo logs or 1 wooden one. One ramp goes 2 blocks up, and tall bamboo takes more. Harry can\'t jump down more than 1 block, so he may need one on the other side too.'] }] } },
+      '<b>Ramps:</b> face the bamboo with a log and press <b>Space</b>. A ramp or a bridge takes 3 bamboo logs or 1 wooden one. One ramp goes 2 blocks up, and tall bamboo takes more. Harry can\'t jump down more than 1 block, so he may need one on the other side too.',
+      'They can\'t stand ramps. A minute after you have put the last log in it, and as soon as nobody is near it, they take a ramp apart and stack the logs in a corner of their land. While you are behind the fence they leave it alone.'] }] } },
   { name: 'The Whole Yard', cols: 32, rows: 24, deep: 8, items: ['radio','computer','checkbook','banjo','fiddle','stuffbox'], surface: 1, hanging: 2, buried: [2, 7], spares: 0.4,
     rocks: 18, trees: [7, 9], boulders: [4, 7], thieves: ['panda','kangaroo','emu','tassie'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true,
     intro: { title: 'The whole yard', who: [{ shape: ['tassie'], name: 'The Tasmanian devil', does: [
@@ -5237,7 +5238,7 @@ function goHome(dt) {
       harry.homeWait = 0.4;
       harry.patience = before && before.what === what ? harry.patience + 0.4 : 0;
       if (!before) { sfx('hit'); showMessage('Harry can\'t get out of the yard! ' + troubleText()); }
-      if (harry.patience > 15 && what !== 'logs' && what !== 'rock' && !carriedLog && !piles.size) { // not a log to be had anywhere
+      if (harry.patience > 15 && what !== 'logs' && what !== 'rock' && !carriedLog && ![...piles.values()].some(p => !claimedAt(p.c, p.r))) { // not a log to be had anywhere
         const spot = nearestOpenGround(harry.c, harry.r, (c, r) => isGrass(c, r) && !rootedAt(c, r) && !someoneAt(c, r) && !cluttered(c, r) && !hasRamp(c, r));
         if (spot) { addPile(spot.c, spot.r, 'wood', { mine: true }); harry.patience = 0; showMessage('Harry found a log for you'); }
       }
@@ -5852,12 +5853,64 @@ function drawAnimals(under, fl) {
     const step = Math.abs(tall - b.shown) < 0.02 ? tall : b.shown + (tall - b.shown) * 0.12;
     if (b.shown !== step) b.mesh.userData.grow(b.shown = step);
   }
+  drawHedge();
   drawWater(under, fl);
   drawTreeRoots(under, fl);
   fadeFigure(grove, under);
+  if (hedge) fadeFigure(hedge, under);
   rootwork.visible = fl > SKY;
   if (rootShape) Object.assign(rootShape.material, { opacity: under ? 0.35 : 1, transparent: under, depthWrite: !under }); // solid in first person only, or they would hide the wombat
   if (hearts) hearts.visible = !under;
+}
+// Where two plants stand next to each other, also corner to corner, thick canes close the gap between them: together they are a wall
+const HEDGE_MAX = 6000, HEDGE_ROW = 0.33; // canes in the whole yard, and how far they are apart
+let hedge = null, hedgeOf = null, hedgeCount = 0, canes = []; // canes: { a, b, t, x, z, thick, tall }, somewhere between the plants a and b
+function plantHedge() {
+  // Only when a plant has come or gone
+  const at = new Map(bamboo.map(b => [b.r * COLS + b.c, b])), plant = (c, r) => c >= 0 && c < COLS ? at.get(r * COLS + c) : undefined;
+  hedgeOf = bamboo; hedgeCount = bamboo.length;
+  canes = [];
+  for (const a of bamboo) for (const [dc, dr] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
+    const b = plant(a.c + dc, a.r + dr);
+    if (!b || dc && dr && (plant(a.c + dc, a.r) || plant(a.c, a.r + dr))) continue; // the corner is closed already
+    const long = Math.hypot(dc, dr) * BLOCK, n = Math.round(long / HEDGE_ROW);
+    for (let row = -1; row <= 1; row += 2) for (let i = 0; i < n; i++) {
+      const t = (i + (row > 0 ? 0.75 : 0.25)) / n, any = Math.abs(Math.sin(a.c * 12.9 + a.r * 78.2 + i * 37.7 + row * 5.3 + dc * 3.1) * 43758.5) % 1, side = row * (0.17 + any * 0.06);
+      canes.push({ a, b, t, x: worldX(a.c) + dc * BLOCK * t - dr * BLOCK / long * side, z: worldZ(a.r) + dr * BLOCK * t + dc * BLOCK / long * side, thick: 0.15 + any * 0.05, tall: 0.8 + (any * 7 % 1) * 0.14 });
+    }
+  }
+  canes.length = Math.min(canes.length, HEDGE_MAX);
+}
+function drawHedge() {
+  if (!hedge) {
+    const parts = [[new THREE.CylinderGeometry(0.92, 1, 1, 6, 1, true), '#86bf48', 0, 0.5, 0], [new THREE.CircleGeometry(0.92, 6), '#8fae58', 0, 1, 0, -Math.PI / 2]];
+    for (let k = 1; k < 6; k++) parts.push([new THREE.CylinderGeometry(1.1, 1.1, 0.012, 6, 1, true), '#4d7a2a', 0, k / 6, 0]);
+    const cane = solid(parts, paint()).geometry, n = cane.attributes.normal, v = new THREE.Vector3();
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, ...v.set(n.getX(i), 1.6, n.getZ(i)).normalize().toArray()); // so that the side in the shade stays green
+    hedge = new THREE.InstancedMesh(cane, paint(), HEDGE_MAX);
+    hedge.castShadow = true;
+    hedge.frustumCulled = false;
+    hedge.count = 0;
+  }
+  if (hedge.parent !== scene) scene.add(hedge);
+  let changed = hedgeOf !== bamboo || hedgeCount !== bamboo.length;
+  if (changed) plantHedge();
+  const onTop = rootedAt(wombat.c, wombat.r) && wombat.l === SKY; // it is climbing over: the wall stays up under its feet
+  for (const b of bamboo) {
+    // Low where you would not see your wombat for it, also under a ramp
+    const goal = onTop || b.growth * BLOCK < 1 || !hidesWombat(b) ? b.shown : Math.min(b.shown, 0.3);
+    const now = b.wall === undefined ? goal : b.wall + (goal - b.wall) * 0.12, near = Math.abs(goal - now) < 0.02;
+    if (b.wall === undefined || (near ? Math.abs(goal - b.wall) > 0.02 : true)) { b.wall = near ? goal : now; changed = true; }
+  }
+  if (!changed) return;
+  const m = hedge.instanceMatrix.array;
+  canes.forEach(({ a, b, t, x, z, thick, tall }, i) => {
+    const high = Math.max(0.01, (a.wall + (b.wall - a.wall) * t) * BLOCK * tall), wide = thick * Math.min(1, 0.25 + Math.max(a.shown, b.shown) * 0.75), k = i * 16;
+    m.fill(0, k, k + 16);
+    m[k] = m[k + 10] = wide; m[k + 5] = high; m[k + 12] = x; m[k + 14] = z; m[k + 15] = 1;
+  });
+  hedge.count = canes.length;
+  hedge.instanceMatrix.needsUpdate = true;
 }
 function* cellsRound(a, open, far = Infinity) {
   // Every cell it can walk to in at most so many steps, the nearest first, with the first step there (none for its own cell)
@@ -6030,7 +6083,7 @@ function updateThieves(dt) {
 // they bump into each other, a baby arrives. What a panda is up to is its job: where to go, and what to do there.
 const MAX_GARDEN = 16;
 let MAX_BAMBOO = 110; // plants: so many for food, and so many with all the fences
-const BAMBOO_RATE = 0.2 / 60, BAMBOO_TALL = 5; // blocks: so much it grows in a second, and how tall it gets. That takes 25 minutes
+const BAMBOO_RATE = 0.2 / 60, BAMBOO_TALL = 3; // blocks: so much it grows in a second, and how tall it gets. That takes 15 minutes
 const BITE = 0.35;                     // blocks that a panda eats in one sitting
 const LEAFY = 1.3;                     // the leaves are in the topmost blocks
 let MIN_YARD = 170;                  // cells that the pandas always leave to the others
@@ -6409,7 +6462,7 @@ function settlePandas() {
     if (canPlant(c, r) && leavesItFair(c, r)) plantBamboo(c, r, 0.8 + Math.random() * 1.7);
   }
   fillWait = 5 + Math.random() * 3;
-  dryTold = 0;
+  dryTold = rampTold = logless = 0;
   meetWait = 25 + Math.random() * 15;
   figureOf('panda', 2, 0.5); // made now, so that the game does not stop for a moment when they turn up
 }
@@ -6552,11 +6605,60 @@ function planDry(p) {
   } };
 }
 let dryTold = 0;
+const RAMP_GRACE = 60 * 60; // ticks that they leave a ramp alone after your wombat has put a log in it
+let rampTold = 0;
+function planDismantle(p) {
+  // A ramp on their bamboo! They take it apart, log by log, whoever built it, and stack the logs: planStack()
+  const free = o => !inUse(o) && !pandas.some(q => q !== p && q.job && q.job.reclaim === o), wanted = [...ramps.values()].filter(free);
+  if (!wanted.length) return null;
+  const all = wanted.flatMap(o => besideCells(o.c, o.r).map(s => ({ ...s, o }))), dry = all.filter(s => pandaStays(p, s.c, s.r) && !rootedAt(s.c, s.r));
+  const open = (c, r) => pandaMay(p, c, r), way = wayTo(p, dry, open) || wayTo(p, all, open);
+  if (!way) return null;
+  const { c, r, o } = way.goal, there = () => isBuilt(o) && free(o);
+  return { c, r, reclaim: o, face: o, pace: PANDA_BUSY, time: 0.8, ready: there, done: () => {
+    if (!there()) return;
+    Object.assign(p, { log: takeFromBuilt(o), stacks: true, tries: 0, wait: 0.2 });
+    sfx('pickup');
+    if (frameCount > rampTold) showMessage('The pandas don\'t want a ramp on their bamboo! They are taking it apart');
+    rampTold = frameCount + 30 * 60;
+  } };
+}
+function stackSpots(p) {
+  // Where the logs go: in a corner of their land, and with no room there along the fence, as near to a corner as can be. As long as they
+  // have no land, the whole yard will do. Best places first
+  const mine = (c, r) => claimed.size ? claimedAt(c, r) && !rootedAt(c, r) : c >= 0 && c < COLS && r >= 0 && r < ROWS && !rootedAt(c, r);
+  const shut = (c, r) => c < 0 || c >= COLS || r < 0 || r >= ROWS || !!claimed.size && rootedAt(c, r), corners = [], spots = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (!mine(c, r)) continue;
+    const [across, along] = [shut(c - 1, r) || shut(c + 1, r), shut(c, r - 1) || shut(c, r + 1)];
+    if (across && along) corners.push({ c, r });
+    const o = pileAt(c, r);
+    if ((across || along) && canStack(p, { c, r }) && !cluttered(c, r) && !hasRamp(c, r) && !inStream(c, r) && (!o || o.stack && o.kinds.length < PILE_MAX)) spots.push({ c, r, begun: !!o });
+  }
+  for (const s of spots) s.far = corners.reduce((n, q) => Math.min(n, Math.abs(q.c - s.c) + Math.abs(q.r - s.r)), 99) - (s.begun ? 0.5 : 0); // one that has been begun they finish first
+  return spots.sort((a, b) => a.far - b.far);
+}
+function planStack(p) {
+  const spots = stackSpots(p), open = (c, r) => pandaMay(p, c, r);
+  for (let i = 0, tries = 0; i < spots.length && tries < 4; tries++) { // the nearest of the best ones, or else of the next best
+    const { far } = spots[i], same = [];
+    while (i < spots.length && spots[i].far === far) same.push(spots[i++]);
+    const way = wayTo(p, same.flatMap(spot => besideCells(spot.c, spot.r).filter(s => pandaStays(p, s.c, s.r) && !pileAt(s.c, s.r) && !rootedAt(s.c, s.r)).map(s => ({ ...s, spot }))), open);
+    if (!way) continue;
+    const { c, r, spot } = way.goal, fits = () => { const o = pileAt(spot.c, spot.r); return canStack(p, spot) && !cluttered(spot.c, spot.r) && (!o || o.stack && o.kinds.length < PILE_MAX); };
+    return { c, r, stack: spot, face: spot, lean: 0.4, pace: PANDA_BUSY, time: 0.6, ready: fits, done: () => {
+      if (!fits() || !addPile(spot.c, spot.r, p.log, { stack: true })) return;
+      Object.assign(p, { log: null, stacks: false, wait: 0.2 });
+      sfx('drop');
+    } };
+  }
+  return null;
+}
 function planReclaim(p) {
-  // Bamboo that the beavers have cut belongs to the pandas, if you ask them: in a dam, a wall, a ramp, or a bridge, or just lying about.
-  // One log is enough to put a ramp or a bridge out of use
+  // Bamboo that the beavers have cut belongs to the pandas, if you ask them: in a dam, a wall, or a bridge, or just lying about.
+  // One log is enough to put a bridge out of use
   const busy = o => pandas.some(q => q !== p && q.job && q.job.reclaim === o) || [wombat, harry, ...pigs].some(q => q.l <= SURFACE && aiDistance(q, o) <= 2);
-  const wanted = [...piles.values(), ...[...spans.values(), ...ramps.values()].filter(o => !inUse(o))].filter(o => o.kinds.includes('bamboo') && !busy(o));
+  const wanted = [...[...piles.values()].filter(o => !o.stack), ...[...spans.values()].filter(o => !inUse(o))].filter(o => o.kinds.includes('bamboo') && !busy(o));
   const way = wanted.length && wayTo(p, wanted.flatMap(o => besideCells(o.c, o.r).map(s => ({ ...s, o }))), (c, r) => pandaMay(p, c, r));
   if (!way) return null;
   const { c, r, o } = way.goal, there = () => (piles.get(o.r * COLS + o.c) === o || isBuilt(o) && !inUse(o)) && o.kinds.includes('bamboo') && !busy(o) && !someoneAt(o.c, o.r, p);
@@ -6564,9 +6666,9 @@ function planReclaim(p) {
     if (!there()) return;
     const built = isBuilt(o);
     if (built) takeFromBuilt(o, 'bamboo'); else takeBambooFrom(o);
-    Object.assign(p, { log: 'bamboo', tries: 0 });
+    Object.assign(p, { log: 'bamboo', stacks: false, tries: 0 });
     sfx('pickup');
-    showMessage(built ? 'A panda took a log out of the ' + (o.i === undefined ? 'bridge' : 'ramp') + '. It needs a new one' : o.mine ? 'A panda took its bamboo back' : o.dam ? 'A panda pulled its bamboo out of the dam' : 'A panda picked up a bamboo log');
+    showMessage(built ? 'A panda took a log out of the bridge. It needs a new one' : o.mine ? 'A panda took its bamboo back' : o.dam ? 'A panda pulled its bamboo out of the dam' : 'A panda picked up a bamboo log');
   } };
 }
 function planReplant(p) {
@@ -6582,7 +6684,18 @@ function planReplant(p) {
   return { c: p.c, r: p.r, sit: true, eat: true, time: 5.7, done: () => { p.log = null; p.fed = randInt(20, 35); } };
 }
 function chooseJob(p) {
+  if (p.log && p.stacks) {
+    const job = p.tries++ < 12 && !(harry.homeward && !claimed.size) && planStack(p);
+    if (job) return job;
+    if (p.log === 'bamboo') p.stacks = false; // no room anywhere: that they can plant, or eat
+    else return { c: p.c, r: p.r, time: 0.6, done: () => {
+      const spot = nearestOpenGround(p.c, p.r, (c, r) => canStack(p, { c, r }) && !cluttered(c, r) && !pileAt(c, r) && !hasRamp(c, r) && !inStream(c, r));
+      if (spot && addPile(spot.c, spot.r, p.log)) Object.assign(p, { log: null, stacks: false });
+    } };
+  }
   if (p.log) return planReplant(p);
+  const ramp = ramps.size && planDismantle(p); // nothing upsets them more
+  if (ramp) return ramp;
   const wet = claimed.size && water.size && planDry(p);
   if (wet) return wet;
   // Holes first, then its stomach, then the next fence, or else the garden. With all that done it strolls about, or has a rest
@@ -7031,7 +7144,7 @@ function driftHearts(dt) {
 const PILE_MAX = 4, DAM_LOGS = 3; // logs that the beavers want in every cell of a dam
 const PILE_TOP = [0, 0.6, 0.6, 1.15, 1.7]; // how high something lies on top of so many
 const RAMP_UP = 2, POLES = 3;     // blocks that one ramp goes up, and what a ramp or a bridge is made of: three bamboo logs, or one wooden one, split in three
-const piles = new Map(); // by r * COLS + c: { c, r, kinds, dam, mine, mesh }. kinds: 'wood' or 'bamboo' for each log; mine: your wombat made it
+const piles = new Map(); // by r * COLS + c: { c, r, kinds, dam, mine, stack, mesh }. kinds: 'wood' or 'bamboo' for each log; mine: your wombat made it; stack: the pandas did
 const spans = new Map(); // bridges, also unfinished ones: { c, r, kinds, turn, mesh }
 const ramps = new Map(); // by rampKey(): { c, r, i, kinds, mesh }. One stands in the cell (c, r) and leans on the bamboo next to it, on the side of FACING_DIRS[i]
 let fallingTrees = [];   // { mesh, axis, tick }
@@ -7086,8 +7199,8 @@ function drawPile(p) {
   p.mesh.rotation.y = p.turn;
   scene.add(p.mesh);
 }
-function addPile(c, r, kind, { dam = false, mine = false, turn = Math.random() < 0.5 ? 0 : Math.PI / 2 } = {}) {
-  const k = r * COLS + c, p = piles.get(k) || { c, r, kinds: [], dam, mine, turn };
+function addPile(c, r, kind, { dam = false, mine = false, stack = false, turn = Math.random() < 0.5 ? 0 : Math.PI / 2 } = {}) {
+  const k = r * COLS + c, p = piles.get(k) || { c, r, kinds: [], dam, mine, stack, turn };
   if (p.kinds.length >= PILE_MAX) return false;
   p.kinds.push(kind);
   p.dam = p.dam || dam;
@@ -7182,7 +7295,7 @@ function takeFromBuilt(o, kind = o.kinds[o.kinds.length - 1]) {
 function liftSpan(c, r) { scene.remove(spanAt(c, r).mesh); spans.delete(r * COLS + c); }
 function inUse(o) {
   // Pandas and beavers leave a bridge or a ramp alone with somebody close by, while your wombat is behind
-  // the fence, while Harry is on his way home, and for two minutes after he has worked on it
+  // the fence, while Harry is on his way home, for two minutes after he has worked on it, and for one after your wombat has
   return harry.homeward || o.fresh > frameCount || claimedAt(wombat.c, wombat.r) || rootedAt(wombat.c, wombat.r) || someoneAt(o.c, o.r) || [wombat, harry, ...pigs].some(q => q.l <= SURFACE && aiDistance(q, o) <= 2);
 }
 function settleRamps() {
@@ -7263,7 +7376,7 @@ function layLog() {
     dirtCubes.filter(loose).forEach(q => scene.remove(q.mesh));
     dirtCubes = dirtCubes.filter(q => !loose(q));
   }
-  if (what === 'ramp') { const n = polesMissing(addToRamp(c, r, i, kind)); return showMessage(n ? 'The ramp needs ' + moreLogs(n) : 'The ramp is ready!'); }
+  if (what === 'ramp') { const o = addToRamp(c, r, i, kind), n = polesMissing(o); o.fresh = Math.max(o.fresh || 0, frameCount + RAMP_GRACE); return showMessage(n ? 'The ramp needs ' + moreLogs(n) : 'The ramp is ready!'); }
   if (what === 'bridge') { const n = POLES - polesIn(addToSpan(c, r, kind, across)); return showMessage(n > 0 ? 'The bridge needs ' + moreLogs(n) : 'The bridge is ready!'); }
   addPile(c, r, kind, { mine: true, turn: across + Math.PI / 2 });
   showMessage(what === 'wall' ? 'The wall grows' : 'Log on the grass. One more on top makes it a wall');
@@ -7379,6 +7492,24 @@ function floatUp(item) {
   const round = [...swimRound(item)], top = round.find(s => s.l === SURFACE && alone(s)) || item.l > SURFACE && round.find(s => s.l === SURFACE);
   if (top && top.step) Object.assign(item, top.step);
 }
+let logless = 0;
+function findLogsForYou() {
+  // Something on the list is on panda land and nowhere else, and there is no log for a ramp to be had: the pandas may have stacked them
+  // all behind their fence. Then Harry finds two, enough for the tallest bamboo. Called every five seconds
+  const need = !carriedLog && !harry.homeward && !claimedAt(wombat.c, wombat.r) && !rootedAt(wombat.c, wombat.r) && ![...ramps.values()].some(o => !polesMissing(o)) && boplist.some(b => {
+    const all = items.filter(i => i.type === b.type && !i.delivered);
+    return !b.done && all.length && all.every(i => i !== carriedItem && i !== pouchItem && claimedAt(i.c, i.r));
+  });
+  const reach = need && withinReach(-1, -1, true), near = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && reach[(SKY * ROWS + r) * COLS + c] === 1 && !claimedAt(c, r);
+  if (!need || [...piles.values()].some(p => !(p.dam && p.kinds.length < 2) && !claimedAt(p.c, p.r) && besideCells(p.c, p.r).some(s => near(s.c, s.r)))) { logless = 0; return; }
+  if (++logless < 4 || harry.state !== 'present' || harry.fallen) return;
+  const spot = nearestOpenGround(harry.c, harry.r, (c, r) => near(c, r) && isGrass(c, r) && solidAt(c, r, SURFACE) && !rootedAt(c, r) && !someoneAt(c, r) && !cluttered(c, r) && !pileAt(c, r) && !hasRamp(c, r) && !inStream(c, r));
+  if (!spot) return;
+  for (let i = 0; i < 2; i++) addPile(spot.c, spot.r, 'wood', { mine: true });
+  logless = 0;
+  sfx('drop');
+  showMessage('Harry found two logs for you, for a ramp. They are right beside him');
+}
 function rescueLostThings() {
   // Something on the list that can only be reached through water by now turns up in the mud somewhere else
   const reach = withinReach(-1, -1, true), floor = COLS * ROWS;
@@ -7396,6 +7527,7 @@ function updateWater() {
   if (state !== 'playing' && state !== 'levelcomplete') return;
   fellTrees();
   if (frameCount % 10 === 0) settleRamps();
+  if (frameCount % 300 === 0) findLogsForYou();
   if (frameCount % 10 === 0) for (const p of [...piles.values()]) if (!solidAt(p.c, p.r, SURFACE)) { // the ground has gone from under it: it stays across, as a bridge
     const { c, r, kinds, turn } = p;
     scene.remove(p.mesh);
