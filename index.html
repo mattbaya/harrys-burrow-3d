@@ -389,7 +389,7 @@ const LEVELS = [
   { name: 'The Back Fence', cols: 27, rows: 21, deep: 6, items: ['computer','mouse','fiddle','printer','record'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
     rocks: 12, trees: [6, 8], boulders: [3, 5], thieves: ['kangaroo','emu'], harryLeaves: true, pigs: true, squirrels: true, beavers: true,
     intro: { title: 'Thieves over the fence', who: [{ shape: ['kangaroo', 'emu'], name: 'The kangaroo and the emu', does: [
-      'Harry goes for a walk now and then. As soon as he is gone they come over the edge of the yard, for whatever you have dug up and left lying.',
+      'Harry goes for a walk now and then. Once he has been given the first thing on his list, they come over the edge of the yard whenever he is gone, for whatever you have dug up and left lying.',
       'Get right next to a thief and it lets go. If it gets away with the last one of something Harry needs, you have to start the level again.',
       'Call Harry back with <b>R</b>, keep things in your pouch with <b>P</b>, or block the way with poop (<b>E</b>).'] }] } },
   { name: 'The Bamboo Grove', cols: 29, rows: 22, deep: 7, items: ['monitor','checkbook','keyboard','cassette','stuffbox'], surface: 1, hanging: 1, buried: [2, 6], spares: 0.4,
@@ -1040,7 +1040,9 @@ function updateView() {
   scene.fog.near = ease(scene.fog.near, below && first ? 5 : below && view === 'third' ? 16 : 85);
   scene.fog.far = ease(scene.fog.far, below && first ? 32 : below && view === 'third' ? 70 : 215);
   hemi.intensity = ease(hemi.intensity, below && first ? 0.4 : 0.6);
-  lamp.intensity = ease(lamp.intensity, !below ? 0 : first ? 1 : view === 'third' ? 0.2 : 0);
+  // In first person it is the headlamp. In the other views it hangs low over your wombat, and lights up only what is close to it
+  lamp.intensity = ease(lamp.intensity, first ? below ? 1 : 0 : WOMBAT_LIGHT);
+  lamp.distance = first ? 20 : 7.5;
   sun.intensity = ease(sun.intensity, below && first ? 0.25 : 0.8);
   if (wombat.mesh) lamp.position.copy(wombat.mesh.position).y += first ? 1.6 : 3.4;
   const mo = meadow.material;
@@ -1168,13 +1170,35 @@ function createScentBeacon() {
 }
 
 // Wombat
-const WOMBAT_COLOR = 0xa5825a;
+const WOMBAT_COLOR = 0x5e3a20; // with its lamp on it, as brown as a beaver. What tells it apart is the light: goldenEdge(), groundGlow(), and WOMBAT_LIGHT
+const WOMBAT_LIGHT = 0.3; // the lamp over it, on the grass and in the tunnels. With much more its fur looks orange
 const WOMBAT_HEIGHT = 1.17, WOMBAT_MIDDLE = 0.55; // it tips up and down around its middle
 const WOMBAT_JOINTS = ['body', 'head', 'legFL', 'legFR', 'legBL', 'legBR'];
 
+function goldenEdge(mat) {
+  // A golden light along its outline, as if a lamp stood behind it, from whichever side you look. Only your own wombat has it
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += vec3(1.0, 0.72, 0.28) * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0) * 0.85;`);
+  };
+  return mat;
+}
+function groundGlow() {
+  // The pool of light that your own wombat stands in
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const g = cv.getContext('2d'), light = g.createRadialGradient(64, 64, 18, 64, 64, 64);
+  light.addColorStop(0, 'rgba(255,214,120,0.75)'); light.addColorStop(0.5, 'rgba(255,200,90,0.4)'); light.addColorStop(1, 'rgba(255,190,70,0)');
+  g.fillStyle = light;
+  g.fillRect(0, 0, 128, 128);
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(2.3, 40), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  glow.position.z = -0.01;
+  glow.renderOrder = 18;
+  return glow;
+}
 function copyWombatModel(color) {
   // A little self-glow keeps the wombat readable in the dark
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9, emissive: color, emissiveIntensity: 0.12, transparent: true, skinning: true });
+  const mat = goldenEdge(new THREE.MeshStandardMaterial({ color, roughness: 0.9, emissive: color, emissiveIntensity: 0.12, transparent: true, skinning: true }));
   const mesh = new THREE.SkinnedMesh(wombatModel.geometry, mat);
   const bones = wombatModel.skeleton.bones.map(b => b.clone());
   mesh.add(...bones);
@@ -1200,8 +1224,8 @@ function createStandInWombat(color) {
   // Simple shapes, used until the model arrives (or if it can't be loaded). It has the
   // same joints as the model, so it moves the same way.
   const model = new THREE.Group();
-  const fur = new THREE.MeshStandardMaterial({ color, roughness: 0.9, transparent: true });
-  const darkFur = fur.clone();
+  const fur = goldenEdge(new THREE.MeshStandardMaterial({ color, roughness: 0.9, transparent: true }));
+  const darkFur = goldenEdge(fur.clone());
   darkFur.color.multiplyScalar(0.6);
   const body = addJoint(model, 'body', 0, 0.55, 0), head = addJoint(model, 'head', 0, 0.65, 0.4);
   addShape(body, new THREE.BoxGeometry(0.95, 0.7, 1.45), fur, 0, 0, -0.2);
@@ -1266,6 +1290,7 @@ function createWombatMesh(color, size, pig = false) {
   blob.position.y = 0.04;
   blob.renderOrder = 19;
   group.add(blob);
+  if (!pig) blob.add(groundGlow()); // so it comes and goes with the shadow
   const joints = {};
   for (const name of WOMBAT_JOINTS) {
     joints[name] = model.getObjectByName(name);
@@ -5677,7 +5702,7 @@ function updateHarry(dt) {
         harry.state = 'absent';
         harry.timer = randInt(10, 16);
         harry.group.visible = false;
-        spawnThieves();
+        if (thievesMayCome()) spawnThieves();
         break;
       case 'absent':
         harry.state = 'returning';
@@ -5708,7 +5733,7 @@ function getHarryStatusText() {
   if (harry.state === 'present' && harryWalledIn()) return 'Walled in!';
   switch (harry.state) {
     case 'leaving': return 'Wandering off...';
-    case 'absent': return 'Away — guard the loot!';
+    case 'absent': return thievesMayCome() ? 'Away — guard the loot!' : 'Out for a walk';
     case 'returning': return 'Coming back';
     default: return getHarryProjectText();
   }
@@ -5871,6 +5896,7 @@ function canThiefEnter(t, c, r) {
   if (bridgeAt(c, r)) return !someoneAt(c, r, t);
   return (isPassable(c, r, SURFACE) || poopAt(c, r)) && canThiefStand(c, r) && !someoneAt(c, r, t);
 }
+function thievesMayCome() { return LEVELS[levelIndex].thieves.length > 0 && boplist.some(b => b.done); } // not before Harry has been given something
 function spawnThieves() {
   for (const type of LEVELS[levelIndex].thieves) {
     if (type === 'panda') {
@@ -6008,7 +6034,8 @@ const BAMBOO_RATE = 0.2 / 60, BAMBOO_TALL = 5; // blocks: so much it grows in a 
 const BITE = 0.35;                     // blocks that a panda eats in one sitting
 const LEAFY = 1.3;                     // the leaves are in the topmost blocks
 let MIN_YARD = 170;                  // cells that the pandas always leave to the others
-const PANDA_PACE = 1.4, PANDA_HURRY = 3; // cells a second
+const PANDA_PACE = 1.4, PANDA_BUSY = 2.2, PANDA_HURRY = 3; // cells a second: strolling, on the way to plant something, and in a hurry
+const PLANTING = 1.2; // seconds that it takes to put a seed in the ground
 const grove = new THREE.Group(); // all plants, so that they fade together. The ones that are not planted are invisible, to be used again
 let pandas = [];  // the two grown-ups, then the baby
 let bamboo = [];  // { c, r, growth, mesh }. Its roots fill the whole column down to the bedrock: nobody but a panda gets through
@@ -6577,7 +6604,7 @@ function chooseJob(p) {
   if (p.sown <= 0 && !harry.homeward) {
     const job = planPost(p) || bamboo.length < MAX_GARDEN && planSeed(p);
     if (job) return job;
-    p.sown = 5;
+    p.sown = 3;
   }
   p.rested = !p.rested && Math.random() < 0.5 && !rootedAt(p.c, p.r) && !swimsAt(p.c, p.r) && !climbsAt(p.c, p.r);
   return p.rested ? { c: p.c, r: p.r, sit: true, time: 3 + Math.random() * 4 } : planStroll(p);
@@ -6607,10 +6634,10 @@ function planSeed(p) {
 }
 function plantingJob(p, { c, r }, fits) {
   // It halts with its front paws over the middle, where the seed goes. If that would shut somebody in, it leaves the gap for later
-  return { c, r, stop: 0.8, dig: 1, time: 2, ready: () => { if (!fits() || !(p.job.fair = p.job.fair || leavesItFair(c, r))) p.sown = 4; else return true; }, work: () => { if (frameCount % 6 === 0) puffDirt(worldX(c), worldZ(r), 1); },
+  return { c, r, stop: 0.8, dig: 1, pace: PANDA_BUSY, time: PLANTING, ready: () => { if (!fits() || !(p.job.fair = p.job.fair || leavesItFair(c, r))) p.sown = 2; else return true; }, work: () => { if (frameCount % 6 === 0) puffDirt(worldX(c), worldZ(r), 1); },
     done: () => {
-      p.sown = randInt(3, 8);
-      if (fits() && leavesItFair(c, r)) plantBamboo(c, r); else p.sown = 4;
+      p.sown = 0.5 + Math.random(); // and on to the next one
+      if (fits() && leavesItFair(c, r)) plantBamboo(c, r); else p.sown = 2;
     } };
 }
 function puffDirt(x, z, count) {
@@ -7432,8 +7459,8 @@ function drawWater(under, fl) {
 }
 
 // ---- Beavers ----
-// Three of them. First they build a dam a little way into the yard, then they dig a ditch from there to the edge, and in comes the water. After
-// that they dig all round the dam, to make it an island. Two young beavers come out of it then, and start a dam of their own. The old ones dig
+// Three of them. First they build a dam a few blocks from the edge, then they dig a ditch from there to the edge, and in comes the water. After
+// that they dig all round the dam, to make it an island. Two young beavers come out of it then, and start a dam of their own, anywhere in the yard. The old ones dig
 // the banks away and build more dams, for a bigger pond. A building that the pond has come close to gets a moat, and sinks. What floats in the
 // water they take to their dam.
 let POND_MAX = 90, YOUNG_POND_MAX = 30, DAMS_MAX = 24; // cells. The ponds of the later colonies stay smaller
@@ -7591,10 +7618,12 @@ function checkIsland(colony) {
   showMessage('The dam is an island now! Two young beavers set off to build a dam of their own');
 }
 function planStream() {
-  // A straight ditch from the edge, four to six cells long, with a dam across its end
-  const ways = [];
-  for (const long of [6, 5, 4, 3]) {
-    if (ways.length > 30) break;
+  // A dam with a straight ditch to the edge. As long as there is no water in the yard they build close to the edge, so that it comes in
+  // soon: two or three cells, and a longer ditch only where there is no room for that. Later on a dam may be anywhere
+  const first = !water.size;
+  let ways = [];
+  for (const long of first ? [2, 3, 4, 5, 6] : [3, 4, 5, 6, 7, 8, 9, 10]) {
+    if (first && long > 3 && ways.length > 5) break;
     for (let k = 1; k < Math.max(COLS, ROWS) - 1; k++) for (let side = 0; side < 4; side++) {
       const at = (a, n) => side === 0 ? { c: a, r: n } : side === 1 ? { c: a, r: ROWS - 1 - n } : side === 2 ? { c: n, r: a } : { c: COLS - 1 - n, r: a };
       if (k >= (side < 2 ? COLS : ROWS) - 1) continue;
@@ -7602,6 +7631,7 @@ function planStream() {
       if (path.every(s => canDitch(s.c, s.r)) && dams.filter(s => canDitch(s.c, s.r)).length > 1 && canDitch(dams[0].c, dams[0].r)) ways.push({ path, dams: dams.filter(s => canDitch(s.c, s.r)), ring: [], flowing: false, dug: 0, island: false });
     }
   }
+  if (ways.length > 80) ways = Array.from({ length: 80 }, () => anyOf(ways));
   // Best where the dam can become an island, and well away from the others
   const others = colonies.flatMap(o => o.stream ? [...o.stream.dams, ...o.stream.path] : []), roomy = ways.filter(w => islandRing(w).length);
   const away = roomy.filter(w => others.every(s => Math.hypot(s.c - w.dams[0].c, s.r - w.dams[0].r) > 7));
@@ -7862,6 +7892,8 @@ function endBeaverJob(b, shy = 0) {
   if (b.job && shy) b.shy.set(b.job.key, frameCount + shy * 60);
   Object.assign(b, { job: null, look: null, sitting: false, eating: false, digging: 0 });
 }
+const BEAVER_PACE = 1.9, LOG_PACE = 1.5; // cells a second on land, and with a log in its mouth. In the water a beaver is twice as fast
+function sendBeaver(b, c, r, pace) { sendAnimal(b, c, r, wetAt(c, r, SURFACE) ? pace * 2 : pace); }
 function updateBeavers(dt) {
   for (const b of beavers) {
     const open = (c, r) => beaverMay(b, c, r);
@@ -7879,7 +7911,7 @@ function updateBeavers(dt) {
     if (someoneAt(b.c, b.r, b)) { // out of the way
       const d = anyOf(FACING_DIRS.filter(d => open(b.c + d.c, b.r + d.r)));
       endBeaverJob(b);
-      if (d) sendAnimal(b, b.c + d.c, b.r + d.r, 2.5);
+      if (d) sendBeaver(b, b.c + d.c, b.r + d.r, 2.5);
       continue;
     }
     if ((b.wait -= dt) > 0) continue;
@@ -7889,7 +7921,7 @@ function updateBeavers(dt) {
       if (!b.job) { // nothing to do just now: it potters about
         const d = anyOf(FACING_DIRS.filter(d => open(b.c + d.c, b.r + d.r)));
         b.wait = 1 + Math.random() * 1.5;
-        if (d) sendAnimal(b, b.c + d.c, b.r + d.r, 1.4);
+        if (d) sendBeaver(b, b.c + d.c, b.r + d.r, 1.4);
         continue;
       }
     }
@@ -7900,7 +7932,7 @@ function updateBeavers(dt) {
       const way = wayTo(b, job.seats, open);
       if (!way || !way.step) { endBeaverJob(b, 15); b.wait = 0.5; continue; } // no way there: something else for a while
       const c = b.c + way.step[0], r = b.r + way.step[1];
-      sendAnimal(b, c, r, wetAt(c, r, SURFACE) ? 2.6 : b.log ? 1.5 : 1.9);
+      sendBeaver(b, c, r, b.log ? LOG_PACE : BEAVER_PACE);
       continue;
     }
     b.look = headingTo(b, job.face);
