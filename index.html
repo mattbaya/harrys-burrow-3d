@@ -107,8 +107,18 @@
     #overlay .faces { flex: none; display: flex; flex-direction: column; align-items: center; }
     #overlay .faces canvas { width: 150px; height: 150px; }
     @media (max-width: 640px) { #overlay .newcomer { flex-direction: column; gap: 4px; } #overlay .faces { flex-direction: row; } #overlay .faces canvas { width: 100px; height: 100px; } }
+    #levelPick { border: 0; margin: 0.8rem 0 0; padding: 0; min-width: 0; }
+    #levelPick legend { margin: 0 auto 0.4rem; padding: 0; color: var(--accent); font-weight: bold; }
+    #levelPick .levels { display: flex; justify-content: center; gap: 6px; }
+    #levelPick label { position: relative; flex: 0 1 40px; }
+    #levelPick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+    #levelPick span { display: block; padding: 8px 0; border: 2px solid #9a7238; border-radius: 6px; font-weight: bold; }
+    #levelPick label:hover span { border-color: var(--accent); }
+    #levelPick input:checked + span { background: var(--accent); border-color: var(--accent); color: #221a10; }
+    #levelPick input:focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
+    #levelAbout { min-height: 2.8em; }
     #overlay button {
-      margin: 1rem 0 auto;
+      margin: 0.6rem 0 auto;
       padding: 0.7rem 1.6rem;
       font-size: 1.1rem;
       background: var(--accent);
@@ -223,6 +233,11 @@
       <p>When you're underground, the dirt above you turns see-through. Watch out for holes: you and Harry both fall in them. To get him out, get right below him and bump him up.</p>
       <p>The first yard is small and quiet. Each one after it is bigger, and somebody new moves in.</p>
     </div>
+    <fieldset id="levelPick" aria-describedby="levelAbout">
+      <legend>Start on level</legend>
+      <div class="levels"></div>
+      <p id="levelAbout" aria-live="polite"></p>
+    </fieldset>
     <button id="startBtn" autofocus>Start Digging</button>
   </div>
 
@@ -355,6 +370,9 @@ const ITEM_CATALOG = {
 // Every yard is a bit bigger than the one before it, and has somebody new in it.
 // cols, rows, deep: its size, and the layer that is bedrock. surface, hanging: how many of the things on the list lie on the grass and hang in
 // trees; the others are in one of the layers from buried[0] to buried[1]. spares: how likely it is that there is a second one of each.
+// nose: seconds before your wombat can sniff again, if not NOSE_REST. stays: for how many seconds Harry stays between two walks, if not HARRY_STAYS.
+// waits: after so many seconds of waiting on his way home, Harry gets over bamboo and wide water by himself. Without it he waits for your wombat.
+// The last two yards are big and full, so these keep them from taking too long.
 // intro: the screen before it. shape: a name in ANIMALS, 'pig', or 'bamboo'
 const LEVELS = [
   { name: 'Front Yard', cols: 15, rows: 15, deep: 4, items: ['keyboard','mouse','floppy'], surface: 2, hanging: 0, buried: [1, 1], spares: 0,
@@ -402,14 +420,14 @@ const LEVELS = [
       'Get right next to a thief and it lets go. If it gets away with the last one of something Harry needs, you have to start the level again.',
       'Call Harry back with <b>R</b>, keep things in your pouch with <b>P</b>, or block the way with poop (<b>E</b>): only a wombat gets through its own.'] }] } },
   { name: 'The Bamboo Grove', cols: 29, rows: 22, deep: 7, items: ['monitor','checkbook','keyboard','cassette','stuffbox'], surface: 1, hanging: 1, buried: [2, 6], spares: 0.4,
-    rocks: 14, trees: [6, 8], boulders: [4, 6], thieves: ['panda','kangaroo','emu'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true,
+    rocks: 14, trees: [6, 8], boulders: [4, 6], thieves: ['panda','kangaroo','emu'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true, nose: 20, stays: [70, 100], waits: 60,
     intro: { title: 'The pandas want the yard', who: [{ shape: ['panda'], name: 'The pandas', does: [
       'They fence the yard off with bamboo, piece by piece. What they own turns dark green, and the more it is, the more pandas there are. The roots go down to the bedrock, so you can\'t dig under it.',
       'They swim, they climb walls, they push dirt into your holes, they fill in any water on their land, and they carry your finds home to their land.',
       '<b>Ramps:</b> face the bamboo with a log and press <b>Space</b>. A ramp or a bridge takes 3 bamboo logs or 1 wooden one. One ramp goes 2 blocks up, and tall bamboo takes more. Harry can\'t jump down more than 1 block, so he may need one on the other side too.',
       'They can\'t stand ramps. A minute after you have put the last log in it, and as soon as nobody is near it, they take a ramp apart and stack the logs in a corner of their land. While you are behind the fence they leave it alone.'] }] } },
   { name: 'The Whole Yard', cols: 32, rows: 24, deep: 8, items: ['radio','computer','checkbook','banjo','fiddle','stuffbox'], surface: 1, hanging: 2, buried: [2, 7], spares: 0.4,
-    rocks: 18, trees: [7, 9], boulders: [4, 7], thieves: ['panda','kangaroo','emu','tassie'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true,
+    rocks: 18, trees: [7, 9], boulders: [4, 7], thieves: ['panda','kangaroo','emu','tassie'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true, nose: 20, stays: [70, 100], waits: 60,
     intro: { title: 'The whole yard', who: [{ shape: ['tassie'], name: 'The Tasmanian devil', does: [
       'One more thief comes over the fence with the kangaroo and the emu when Harry is away.'] }], text: [
       'This is the last and the biggest yard, with everybody in it, <b>six</b> things on the list, and the bedrock 8 levels down. Good luck!'] } }
@@ -3880,7 +3898,7 @@ async function initLevel(idx) {
   writeBoplist();
   harry.group.visible = true;
   if (harry.log) shoulderLog(null);
-  Object.assign(harry, { homeward: false, trouble: null, climb: null, site: null });
+  Object.assign(harry, { homeward: false, trouble: null, waited: 0, climb: null, site: null });
   Object.assign(harry, randomOpenGround({ c: sc - 1, r: sr })); // that is where the wombat starts
   harry.safeTimer = 20;
   harry.l = SKY;
@@ -3889,8 +3907,9 @@ async function initLevel(idx) {
   harry.group.rotation.y = Math.atan2(-(worldX(harry.c)), -(worldZ(harry.r)));
   scene.add(harry.group);
   harry.state = 'present';
-  harry.timer = cfg.harryLeaves ? randInt(25, 45) : Infinity;
-  harry.nextLeave = cfg.harryLeaves ? randInt(25, 45) : Infinity;
+  const stays = () => cfg.harryLeaves ? randInt(...(cfg.stays || HARRY_STAYS)) : Infinity;
+  harry.timer = stays();
+  harry.nextLeave = stays();
   harry.moveTimer = randInt(120, 240);
   harry.project = 'wander';
   harry.projectTimer = randInt(5, 10);
@@ -3959,7 +3978,7 @@ async function startGame() {
   document.getElementById('startBtn').blur();
   document.getElementById('overlay').classList.add('hidden');
   document.getElementById('ui').inert = false;
-  // Losing retries the same level; winning (or a first start) begins at level 1
+  // Losing retries the same level; winning (or a first start) begins at the level that is picked
   const retry = state === 'gameover';
   score = retry ? levelStartScore : 0;
   state = 'loading';
@@ -4022,8 +4041,26 @@ function portrait(type) {
   target.dispose();
   return faces[type] = picture;
 }
-// ?level=5 in the address starts there
-const firstLevel = clamp((parseInt((/[?&#]level=(\d+)/.exec(location.search + location.hash) || [])[1], 10) || 1) - 1, 0, LEVELS.length - 1);
+// The level to start on is picked on the first screen, and again after the last level. ?level=5 in the address picks one beforehand
+let firstLevel = clamp((parseInt((/[?&#]level=(\d+)/.exec(location.search + location.hash) || [])[1], 10) || 1) - 1, 0, LEVELS.length - 1);
+
+function pickLevel(idx) {
+  const cfg = LEVELS[idx], who = [cfg.pigs && 'pigs', cfg.squirrels && 'squirrels', cfg.beavers && 'beavers', cfg.thieves.length && 'thieves', cfg.pandas && 'pandas'].filter(Boolean);
+  firstLevel = idx;
+  document.querySelector('#levelPick input[value="' + idx + '"]').checked = true;
+  setText('levelAbout', cfg.name + ': ' + cfg.items.length + ' things to find. ' + (who.length ? 'Look out for ' + who.join(', ').replace(/, (?=[^,]*$)/, ' and ') : 'Nobody else is about') + '.');
+}
+LEVELS.forEach((cfg, i) => {
+  const label = document.createElement('label'), input = document.createElement('input'), number = document.createElement('span');
+  Object.assign(input, { type: 'radio', name: 'level', value: i });
+  input.setAttribute('aria-label', (i + 1) + ', ' + cfg.name);
+  number.textContent = i + 1;
+  label.append(input, number);
+  document.querySelector('#levelPick .levels').append(label);
+});
+document.getElementById('levelPick').addEventListener('change', e => pickLevel(+e.target.value));
+document.getElementById('levelPick').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) document.getElementById('startBtn').click(); });
+pickLevel(firstLevel);
 
 function overlayOpen() { return !document.getElementById('overlay').classList.contains('hidden'); }
 function showOverlay(title, text, btn) {
@@ -4031,6 +4068,7 @@ function showOverlay(title, text, btn) {
   document.getElementById('overlayText').innerHTML = text;
   const credits = document.querySelector('#overlay .credits');
   if (credits) credits.style.display = 'none'; // they are on the first screen
+  document.getElementById('levelPick').classList.toggle('hidden', state !== 'win');
   document.getElementById('startBtn').textContent = btn;
   document.getElementById('overlay').classList.remove('hidden');
   document.getElementById('ui').inert = true; // keep Tab inside the overlay
@@ -4342,7 +4380,7 @@ function fillHole(c, r, l) {
 
 
 function sendHarry(c, r, pace = HARRY_PACE) {
-  const up = harry.l === SKY && (climbHeight(harry.c, harry.r) || climbHeight(c, r)), { position } = harry.group;
+  const up = harry.l === SKY && (climbHeight(harry.c, harry.r) || climbHeight(c, r) || harryClimbs(harry.c, harry.r) || harryClimbs(c, r)), { position } = harry.group;
   harry.climb = up ? { y: position.y, far: Math.hypot(worldX(c) - position.x, worldZ(r) - position.z) || 1 } : null; // evenly up or down the slope
   harry.heading = { c: Math.sign(c - harry.c), r: Math.sign(r - harry.r) };
   harry.swum = swimsAt(c, r) ? (harry.swum || 0) + 1 : 0;
@@ -4992,7 +5030,7 @@ function robber() {
   const hoarder = pigs.filter(q => q.loot).map(q => ({ type: 'pig', holding: q.loot, c: q.c, r: q.r, mesh: q.mesh }));
   return [...thieves, ...pandas, ...hoarder].find(({ holding: i }) => i && isWanted(i.type) && ![carriedItem, pouchItem].some(o => o && o.type === i.type));
 }
-const SNIFF_REST = 60 * 60; // ticks before your wombat can sniff again
+const NOSE_REST = 60; // seconds before your wombat can sniff again
 function useSniff() {
   if (wombat.sniffCooldown > 0) return showMessage('Your nose needs a rest: ' + Math.ceil(wombat.sniffCooldown / 60) + ' more seconds');
   const targets = scentTargets();
@@ -5005,7 +5043,7 @@ function useSniff() {
   scentItem = targets.reduce((best, i) => dist(i) < dist(best) ? i : best);
   if (!scentItem.found) scentItem.smelled = true;
   wombat.sniffActive = 300;
-  wombat.sniffCooldown = SNIFF_REST;
+  wombat.sniffCooldown = (LEVELS[levelIndex].nose || NOSE_REST) * 60;
   sfx('sniff');
   showMessage('You smell ' + ITEM_CATALOG[scentItem.type].name + '!');
 }
@@ -5533,17 +5571,20 @@ function plainlyInHarrysWay(c, r) {
   if (foulAt(c, r)) return { what: 'poop', cost: 30 };
   return { cost: someoneAt(c, r, harry) ? 5 : avoidable(c, r) ? 1.6 : 1 }; // round people, if there is room
 }
+function harryClimbs(c, r) { return homeAlone() && harry.l === SKY && rootedAt(c, r); }
+function harryFloor() { return harryClimbs(harry.c, harry.r) ? blocksHigh(harry.c, harry.r) * BLOCK : getFloorY(harry.c, harry.r, harry.l); }
+function homeAlone() { return harry.waited >= (LEVELS[levelIndex].waits || Infinity); } // he doesn't wait for a ramp or a bridge any more
 function goHome(dt) {
   // Up to what stops him, and there he waits until your wombat has seen to it
   if (harry.walking || (harry.homeWait -= dt) > 0) return;
   harry.homeWait = 0.15;
   const path = wayHome(), next = path[0];
   if (!next) return finishLevel();
-  const before = harry.trouble, squeeze = ['building', 'tree', 'boulder', ...pennedAt(harry.c, harry.r) ? [] : ['poop']], // when he has room for a run-up, he holds his nose and jumps over it
+  const before = harry.trouble, alone = homeAlone(), squeeze = ['building', 'tree', 'boulder', ...alone ? ['bamboo', 'drop'] : [], ...pennedAt(harry.c, harry.r) ? [] : ['poop']], // when he has room for a run-up, he holds his nose and jumps over it
     ways = path.map((s, i) => inHarrysWay(s.c, s.r, path[i - 1] || harry).what);
   for (let i = 0, swum = 0; i < path.length; i++) { // too far to swim: there has to be a bridge, starting from this bank
     swum = swimsAt(path[i].c, path[i].r) ? swum + 1 : 0;
-    if (swum > SWIM_MAX) { ways[i - SWIM_MAX] = 'water'; break; }
+    if (swum > SWIM_MAX && !alone) { ways[i - SWIM_MAX] = 'water'; break; }
   }
   const at = ways.findIndex(what => what && what !== 'dirt' && !squeeze.includes(what));
   harry.trouble = null;
@@ -5559,6 +5600,8 @@ function goHome(dt) {
       }
       harry.trouble = { ...path[at], what, from: { c: (path[at - 1] || harry).c, r: (path[at - 1] || harry).r } };
       harry.homeWait = 0.4;
+      harry.waited += 0.4;
+      if (homeAlone() && ['bamboo', 'drop', 'water'].includes(what)) { harry.trouble = null; return showMessage('Harry has waited long enough. ' + (what === 'water' ? 'He swims for it' : 'He climbs over the bamboo by himself')); }
       harry.patience = before && before.what === what ? harry.patience + 0.4 : 0;
       if (!before) { sfx('hit'); showMessage('Harry can\'t get out of the yard! ' + troubleText()); }
       if (harry.patience > 15 && what !== 'logs' && what !== 'rock' && !carriedLog && ![...piles.values()].some(p => !claimedAt(p.c, p.r))) { // not a log to be had anywhere
@@ -5573,7 +5616,7 @@ function goHome(dt) {
     }
   }
   if (ways[0] === 'dirt') { knockDown(next.c, next.r); harry.homeWait = 0.5; return; } // he kicks that down himself
-  if (squeeze.includes(ways[0])) showMessage(ways[0] === 'poop' ? 'Harry holds his nose and climbs over the poop' : 'Harry squeezes past the ' + ways[0]); // there is no other way at all
+  if (squeeze.includes(ways[0]) && !['bamboo', 'drop'].includes(ways[0])) showMessage(ways[0] === 'poop' ? 'Harry holds his nose and climbs over the poop' : 'Harry squeezes past the ' + ways[0]); // there is no other way at all
   harry.blocked = wombat.c === next.c && wombat.r === next.r && wombat.l <= SURFACE;
   const here = harry.r * COLS + harry.c;
   harry.stalled = harry.stalled && harry.stalled.at === here ? harry.stalled : { at: here, since: frameCount };
@@ -5884,6 +5927,7 @@ function harryProjectTick() {
 }
 
 // How Harry gets around
+const HARRY_STAYS = [25, 45]; // seconds from one walk to the next
 const HARRY_PACE = BLOCK / 60;               // ground he covers per tick when he goes by himself
 const PUSHED_PACE = BLOCK / MOVE_TICKS / 1.2; // and when a wombat shoves him along
 const SWIM_PACE = 1 / 4, SWIM_DEEP = -2.8;   // in the water he is so much slower, and only his head is out
@@ -5906,7 +5950,7 @@ function walkHarry() {
   const { out } = harry; // the last step of a walk is over the edge
   const dx = worldX(harry.c) + (out ? out.c * BLOCK : 0) - position.x, dz = worldZ(harry.r) + (out ? out.r * BLOCK : 0) - position.z, far = Math.hypot(dx, dz);
   const swims = harry.l === SKY && !out && !harry.hop && swimsAt(gridCX(position.x), gridCZ(position.z)), slow = swims ? SWIM_PACE : 1;
-  const ground = swims ? SWIM_DEEP : getFloorY(harry.c, harry.r, harry.l), before = rotation.y; // only his head is out of the water
+  const ground = swims ? SWIM_DEEP : harryFloor(), before = rotation.y; // only his head is out of the water
   let walked = 0;
   if (!harry.walking && beingWalledIn()) rotation.y = turnToward(before, Math.atan2(aiWombat.mesh.position.x - position.x, aiWombat.mesh.position.z - position.z), 0.06); // what is it up to?
   if (swims) { position.y += clamp(ground - position.y, -0.14, 0.14); harry.wet = true; }
@@ -11309,7 +11353,8 @@ function getHintText() {
     if (carriedLog) return logHint();
     if (!harry.trouble && harry.blocked) return 'You are in Harry\'s way. Step aside and let him pass';
     if (!harry.trouble) return 'Harry has everything he wants. Just let him walk to the edge of the yard';
-    return '🆘 Harry can\'t get out. ' + (carriedCube ? 'Space: drop the dirt cube' : troubleText()) + ': ' + directionsTo({ ...(harry.trouble.what === 'bamboo' ? harry.trouble.from : harry.trouble), l: SKY });
+    return '🆘 Harry can\'t get out. ' + (carriedCube ? 'Space: drop the dirt cube' : troubleText()) + ': ' + directionsTo({ ...(harry.trouble.what === 'bamboo' ? harry.trouble.from : harry.trouble), l: SKY }) +
+      (LEVELS[levelIndex].waits && ['bamboo', 'drop', 'water'].includes(harry.trouble.what) ? ' · or he goes by himself in ' + Math.max(1, Math.ceil(LEVELS[levelIndex].waits - harry.waited)) + ' s' : '');
   }
   const thief = robber();
   if (thief) return 'Catch the ' + thief.type + ', it has ' + name(thief.holding) + ': ' + directionsTo({ c: thief.c, r: thief.r, l: SKY });
