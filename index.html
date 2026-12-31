@@ -354,7 +354,7 @@ const ITEM_CATALOG = {
   computer:  { name: 'Old Computer',     icon: '🖥️', color: '#c0c0c0' },
   monitor:   { name: 'CRT Monitor',      icon: '🖥️', color: '#d0d0c0' },
   keyboard:  { name: 'Keyboard',         icon: '⌨️', color: '#b0b0b0' },
-  mouse:     { name: 'Ball Mouse',       icon: '🖱️', color: '#b0b0b0' },
+  mouse:     { name: 'Pre-USB mouse',    icon: '🖱️', color: '#b0b0b0' },
   printer:   { name: 'Dot-Matrix Printer',icon:'🖨️', color: '#d0d0d0' },
   floppy:    { name: 'Floppy Disks',     icon: '💾', color: '#505050' },
   banjo:     { name: 'Banjos',           icon: '🪕', color: '#d4a017' },
@@ -365,6 +365,10 @@ const ITEM_CATALOG = {
   cassette:  { name: 'Cassette',         icon: '📼', color: '#a0a0a0' },
   stuffbox:  { name: 'Box of "Stuff"',   icon: '📦', color: '#b5651d' },
   checkbook: { name: 'Phyllis\'s Checkbook', icon: '📑', color: '#f5f5dc' },
+  notepads:  { name: 'Stack of used yellow notepads', icon: '🗒️', color: '#c59d2a' },
+  stickers:  { name: 'Notebooks of stickers', icon: '🌈', color: '#5b3a94' },
+  penmug:    { name: 'Com-Share mug full of old pens', icon: '🖊️', color: '#a8a08a' },
+  slides:    { name: 'Box of slides',    icon: '🎞️', color: '#5d6b70' },
 };
 
 // Every yard is a bit bigger than the one before it, and has somebody new in it.
@@ -386,14 +390,14 @@ const LEVELS = [
       'They take your rocks away, and any treasure they come across. Get right next to a pig and it drops what it has. If it is in a building already, dig away half of the ground under it: it caves in, and everything comes out.',
       'They have a good nose too: now and then one smells a thing in the ground, digs it up, and keeps it.',
       'They dig a trench round what they build, and use any loose dirt they can find. When a building falls down, all of them rush to put it up again.'] }] } },
-  { name: 'Under the Porch', cols: 21, rows: 18, deep: 5, items: ['computer','fiddle','printer','checkbook'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
+  { name: 'Under the Porch', cols: 21, rows: 18, deep: 5, items: ['computer','fiddle','notepads','checkbook'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
     rocks: 7, trees: [4, 5], boulders: [2, 3], thieves: [], harryLeaves: false, pigs: true,
     intro: { title: 'A bigger yard', text: [
       'Nobody new this time, but there are <b>four</b> things on Harry\'s list now, and more places to look.',
       '<b>Up in the trees:</b> one of his things hangs from a branch. Stand right beside the trunk, or right under it, and press <b>Space</b> to shake it loose.',
       '<b>Spares:</b> some things are there twice. Harry wants only one of each.',
       '<b>Boulders:</b> nobody can move those. Dig round them, or dig the ground away under one and it drops.'] } },
-  { name: 'The Old Oaks', cols: 23, rows: 19, deep: 5, items: ['monitor','record','stuffbox','banjo'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
+  { name: 'The Old Oaks', cols: 23, rows: 19, deep: 5, items: ['monitor','record','stuffbox','slides'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
     rocks: 8, trees: [4, 5], boulders: [2, 4], thieves: [], harryLeaves: false, pigs: true, squirrels: true,
     intro: { title: 'Squirrels in the trees', who: [{ shape: ['squirrel'], name: 'The squirrels', does: [
       'They live in the trees, and climb over walls. But whoever comes near their tree may get an acorn thrown at them, and a hit leaves you seeing stars for ten seconds. Keep moving.',
@@ -401,7 +405,7 @@ const LEVELS = [
       'Trees drop acorns now, and the squirrels bury them where a new tree can grow. After a minute a sprout comes up, and after five it is full-grown and a new squirrel moves in.',
       'When a beaver fells a tree, three acorns fall, and all the squirrels hurry to plant them.',
       'Tree roots go two levels down, and no wombat gets through them.'] }] } },
-  { name: 'Down the Gully', cols: 25, rows: 20, deep: 6, items: ['radio','banjo','floppy','cd','cassette'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
+  { name: 'Down the Gully', cols: 25, rows: 20, deep: 6, items: ['radio','banjo','floppy','penmug','cassette'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
     rocks: 10, trees: [5, 7], boulders: [3, 5], thieves: [], harryLeaves: false, pigs: true, squirrels: true, beavers: true,
     intro: { title: 'Here come the beavers', who: [
       { shape: ['beaver'], name: 'The beavers', does: [
@@ -413,20 +417,20 @@ const LEVELS = [
         '<b>Logs:</b> take one from a pile or a dam with <b>Space</b>, and lay it across the water with <b>Space</b> for a bridge.',
         '<b>Raft:</b> build one at the water with <b>B</b>, from 2 wooden or 6 bamboo logs. Push Harry onto it, climb on, and steer it across. After 10 seconds the beavers come for it, and then you have 5 more. If it sinks, they get what Harry has in his hand.'] },
       { shape: ['fish'], name: 'The fish', does: ['They turn up when a pond gets big enough. What lies right beside the water they bring to the beavers\' dam, and also what the beavers leave floating.'] }] } },
-  { name: 'The Back Fence', cols: 27, rows: 21, deep: 6, items: ['computer','mouse','fiddle','printer','record'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
+  { name: 'The Back Fence', cols: 27, rows: 21, deep: 6, items: ['computer','mouse','stickers','printer','record'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
     rocks: 12, trees: [6, 8], boulders: [3, 5], thieves: ['kangaroo','emu'], harryLeaves: true, pigs: true, squirrels: true, beavers: true,
     intro: { title: 'Thieves over the fence', who: [{ shape: ['kangaroo', 'emu'], name: 'The kangaroo and the emu', does: [
       'Harry goes for a walk now and then. Once he has been given the first thing on his list, they come over the edge of the yard whenever he is gone, for whatever you have dug up and left lying.',
       'Get right next to a thief and it lets go. If it gets away with the last one of something Harry needs, you have to start the level again.',
       'Call Harry back with <b>R</b>, keep things in your pouch with <b>P</b>, or block the way with poop (<b>E</b>): only a wombat gets through its own.'] }] } },
-  { name: 'The Bamboo Grove', cols: 29, rows: 22, deep: 7, items: ['monitor','checkbook','keyboard','cassette','stuffbox'], surface: 1, hanging: 1, buried: [2, 6], spares: 0.4,
+  { name: 'The Bamboo Grove', cols: 29, rows: 22, deep: 7, items: ['monitor','notepads','keyboard','slides','stuffbox'], surface: 1, hanging: 1, buried: [2, 6], spares: 0.4,
     rocks: 14, trees: [6, 8], boulders: [4, 6], thieves: ['panda','kangaroo','emu'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true, nose: 20, stays: [70, 100], waits: 60,
     intro: { title: 'The pandas want the yard', who: [{ shape: ['panda'], name: 'The pandas', does: [
       'They fence the yard off with bamboo, piece by piece. What they own turns dark green, and the more it is, the more pandas there are. The roots go down to the bedrock, so you can\'t dig under it.',
       'They swim, they climb walls, they push dirt into your holes, they fill in any water on their land, and they carry your finds home to their land.',
       '<b>Ramps:</b> face the bamboo with a log and press <b>Space</b>. A ramp or a bridge takes 3 bamboo logs or 1 wooden one. One ramp goes 2 blocks up, and tall bamboo takes more. Harry can\'t jump down more than 1 block, so he may need one on the other side too.',
       'They can\'t stand ramps. A minute after you have put the last log in it, and as soon as nobody is near it, they take a ramp apart and stack the logs in a corner of their land. While you are behind the fence they leave it alone.'] }] } },
-  { name: 'The Whole Yard', cols: 32, rows: 24, deep: 8, items: ['radio','computer','checkbook','banjo','fiddle','stuffbox'], surface: 1, hanging: 2, buried: [2, 7], spares: 0.4,
+  { name: 'The Whole Yard', cols: 32, rows: 24, deep: 8, items: ['radio','penmug','checkbook','banjo','fiddle','stickers'], surface: 1, hanging: 2, buried: [2, 7], spares: 0.4,
     rocks: 18, trees: [7, 9], boulders: [4, 7], thieves: ['panda','kangaroo','emu','tassie'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true, nose: 20, stays: [70, 100], waits: 60,
     intro: { title: 'The whole yard', who: [{ shape: ['tassie'], name: 'The Tasmanian devil', does: [
       'One more thief comes over the fence with the kangaroo and the emu when Harry is away.'] }], text: [
@@ -547,7 +551,8 @@ function shovePoop(kind, c, r, l, dc, dr) {
   return mine;
 }
 function poopIn(c, r, l) { return poopWalls.filter(w => w.c === c && w.r === r && w.l === l); }
-function withArticle(name) { return /s$|'s /.test(name) ? name : (/^[aeiou]/i.test(name) ? 'an ' : 'a ') + name; } // an Old Computer, a CD, Banjos
+function isMany(name) { return /s$/.test(name.split(' of ')[0]); } // Banjos and Notebooks of stickers are, a Box of slides isn't
+function withArticle(name) { return isMany(name) || /'s /.test(name) ? name : (/^[aeiou]/i.test(name) ? 'an ' : 'a ') + name; } // an Old Computer, a CD, Banjos
 function isWanted(type) { return boplist.some(b => b.type === type && !b.done); }
 function itemInReach() {
   // What Space takes: a thing where the wombat is, in front of it, or anywhere else right next to it, also down in a hole, on a pile of logs,
@@ -1481,7 +1486,9 @@ function writeBoplist() {
     g.font = line * 0.62 + 'px sans-serif';
     g.fillText(icon, width * 0.04, y);
     g.font = 'bold ' + line * 0.3 + 'px sans-serif';
-    g.fillText(name, width * 0.4, y, width * 0.57);
+    const words = name.split(' '), rows = ['']; // a long name goes on two lines
+    for (const word of words) if (name.length > 20 && rows.length < 2 && (rows[0] + word).length > name.length / 2) rows.push(word); else rows[rows.length - 1] += ' ' + word;
+    rows.forEach((text, k) => g.fillText(text.trim(), width * 0.4, y + (k - (rows.length - 1) / 2) * line * 0.34, width * 0.57));
     if (!b.done) return;
     g.strokeStyle = '#2f7a2a';
     g.lineWidth = line * 0.13;
@@ -1519,7 +1526,7 @@ const HOLD = {
   flat: { size: 0.75, hand: [[-0.1, -0.06, 0.05], [1.3, Math.PI, 0]], back: [[0, 0.95, -0.42], [-1.45, 0, 0]] },
   long: { size: 1.7, hand: [[-0.42, -0.1, -0.05], [Math.PI / 2, Math.PI / 2 + 0.35, 0]], back: [[0, 0.9, -0.42], [-1.45, 0, 0.5]] }
 };
-const HOLD_LIKE = { banjo: 'long', fiddle: 'long', computer: 'box', monitor: 'box', printer: 'box', radio: 'box', stuffbox: 'box' }; // the others are flat
+const HOLD_LIKE = { banjo: 'long', fiddle: 'long', computer: 'box', monitor: 'box', printer: 'box', radio: 'box', stuffbox: 'box', notepads: 'box', penmug: 'box', slides: 'box' }; // the others are flat
 function outOfPouch() { return viewMode === 'first' ? cellSpot(wombat.c, wombat.r, wombat.l).add(sideOfWombat()) : mouthOf(wombat); } // not right in front of the camera
 function giveToHarry(item) {
   if (harry.gift) harry.gift.mesh.parent.remove(harry.gift.mesh);
@@ -1593,6 +1600,12 @@ const bend = (points, r, n = 24) => new THREE.TubeGeometry(new THREE.CatmullRomC
 const slab = (outline, depth, bevel = 0) => { // outline: [x, y] points; the slab is as thick as depth, along Z
   const s = new THREE.Shape(outline.map(p => new THREE.Vector2(...p)));
   return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 12 }).translate(0, 0, -depth / 2);
+};
+// piecesAt(parts)(place, turn x, y, z) gives a function that adds shapes to something that stands at that place, turned as a whole
+const piecesAt = parts => (place, ...turn) => (shape, hex, x, y, z, own = [0, 0, 0], ...scale) => {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), v = new THREE.Vector3(x, y, z).applyQuaternion(q);
+  const e = new THREE.Euler().setFromQuaternion(q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...own))));
+  parts.push([shape, hex, place[0] + v.x, place[1] + v.y, place[2] + v.z, e.x, e.y, e.z, ...scale]);
 };
 const SHAPES = {};  // SHAPES.banjo() makes a banjo
 const ANIMALS = {}; // ANIMALS.panda() makes a panda
@@ -2215,14 +2228,9 @@ SHAPES.stuffbox = () => {
     if (z) parts.push([box(W - 0.03, 0.022, long), inside, 0, y, z * (D / 2 - 0.008 + out), -z * up]);
     else parts.push([box(long, 0.022, D - 0.03), inside, x * (W / 2 - 0.008 + out), y, 0, 0, 0, x * up]);
   }
+  const at = piecesAt(parts);
   for (const y of [H - 0.07, 0.07]) parts.push([box(0.006, 0.13, 0.14), tape, -W / 2, y, 0]);
   parts.push([tube(1, 1, 0.01, 14), hollow, 0, 0.42, D / 2, flat, 0, 0, 0.11, 1, 0.035]); // a hole for a hand, or for a cord
-  // at() gives a function that adds shapes to something that stands at a place, turned as a whole
-  const at = (place, ...turn) => (shape, hex, x, y, z, own = [0, 0, 0], ...scale) => {
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), v = new THREE.Vector3(x, y, z).applyQuaternion(q);
-    const e = new THREE.Euler().setFromQuaternion(q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...own))));
-    parts.push([shape, hex, place[0] + v.x, place[1] + v.y, place[2] + v.z, e.x, e.y, e.z, ...scale]);
-  };
   // A teddy looks over the edge
   const glint = ball(0.009, 4), none = [0, 0, 0], head = at([-0.2, 0.86, -0.14], 0, -0.12, 0.1), body = at([-0.2, 0.6, -0.12]);
   head(ball(0.2, 16), fur, 0, 0, 0, none, 1.05, 0.95, 0.95);
@@ -2335,6 +2343,202 @@ SHAPES.checkbook = () => {
   print.material.map.anisotropy = 8;
   group.add(print);
   group.userData.handle = [0, 0.145, 0.645];
+  return group;
+};
+
+SHAPES.notepads = () => {
+  // Legal pads, not quite on top of each other, tied together with string. The bindings are at the +Z end; the top page is all notes
+  const group = new THREE.Group(), parts = [], at = piecesAt(parts), flat = Math.PI / 2, W = 0.78, D = 1.04, string = '#a88a58';
+  const pads = [[0.12, 0.05, 0, 0], [0.09, -0.09, 0.03, -0.02], [0.11, 0.12, -0.03, 0.01], [0.07, -0.03, 0.02, 0.02], [0.11, 0.06, -0.01, 0]]; // [thickness, turn, x, z]
+  let y = 0;
+  for (const [i, [thick, turn, x, z]] of pads.entries()) {
+    const pad = at([x, y, z], 0, turn, 0);
+    pad(box(W, 0.018, D), '#75634a', 0, 0.009, 0); // the cardboard at the back
+    pad(box(W - 0.01, thick - 0.018, D - 0.01), i % 2 ? '#b98f1e' : '#c59d2a', 0, thick / 2 + 0.009, 0);
+    for (const k of [0.4, 0.65]) pad(box(W - 0.004, 0.005, D - 0.004), '#8a6912', 0, thick * k, 0); // the edges of the pages
+    pad(box(W + 0.012, thick + 0.008, 0.1), '#6b2a1c', 0, thick / 2 + 0.002, D / 2 - 0.045);
+    y += thick;
+  }
+  at([0.12, 0.215, -0.42], 0, 0.3, 0)(box(0.5, 0.008, 0.42), '#b3ad9c', 0, 0, 0); // a loose sheet
+  at([-0.2, 0.395, -0.4], 0, -0.25, 0)(box(0.4, 0.008, 0.4), '#c9a43a', 0, 0, 0);
+  // The string goes round all of them, with a bow on top, and leads to the knot for the cord
+  const w = W / 2 + 0.06, tie = 0.3, top = y + 0.018, knot = [0.06, top + 0.01, tie];
+  for (const [from, to] of [[[-w, top], [w, top]], [[-w, 0.02], [-w, top]], [[w, 0.02], [w, top]]]) parts.push([bend([[...from, tie], [...to, tie]], 0.014, 1), string]);
+  parts.push([ball(0.036, 8), string, ...knot]);
+  for (const s of [-1, 1]) {
+    parts.push([bend([[0, 0, 0], [0.08 * s, 0.05, -0.05], [0.17 * s, 0.03, -0.06], [0.14 * s, 0.01, 0.02], [0, 0, 0]], 0.012, 14), string, ...knot]);
+    parts.push([bend([[0, 0, 0], [0.06 * s, 0.01, -0.09], [0.08 * s, 0, -0.17]], 0.011, 8), string, ...knot]);
+  }
+  parts.push([bend([knot, [0.05, top + 0.01, 0.45], [0.03, top - 0.01, 0.55], [0.01, y - 0.13, 0.6]], 0.02, 14), string], [ball(0.046, 8), string, 0.01, y - 0.13, 0.6]);
+  group.add(solid(parts));
+  const page = decal(W - 0.02, D - 0.1, (g, w, h) => {
+    g.scale(w / 380, h / 470);
+    g.fillStyle = '#c9a236'; g.fillRect(0, 0, 380, 470);
+    g.strokeStyle = '#6f88a0'; g.lineWidth = 2;
+    for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(0, 20 + i * 38); g.lineTo(380, 20 + i * 38); g.stroke(); }
+    g.strokeStyle = '#a8392c'; g.stroke(new Path2D('M62 0V470M69 0V470'));
+    g.strokeStyle = 'rgba(92,52,20,0.55)'; g.lineWidth = 9; g.beginPath(); g.arc(300, 408, 50, 0.4, 6.1); g.stroke(); // somebody's coffee
+    g.fillStyle = g.strokeStyle = '#1b2a6b'; g.lineWidth = 5; g.lineCap = 'round';
+    g.font = 'italic bold 36px Georgia, serif';
+    ['Banjo strings', 'Call Phyllis', 'Fix computer', 'Where is my', 'fiddle???', 'Feed wombat!'].forEach((text, i) => g.fillText(text, 82, 126 + i * 38 + (i > 2 ? 38 : 0), 270));
+    g.font = 'bold 42px Georgia, serif'; g.fillText('TO DO', 82, 54);
+    g.stroke(new Path2D('M82 62H222M78 114C140 108 200 122 306 112M78 190C130 184 220 198 300 186M30 146L40 156L56 130'));
+  }, 360);
+  page.geometry = computerSheet(12, 14, (u, v) => { // one corner curls up
+    const curl = Math.max(0, u + v - 1.6);
+    return [(0.5 - u) * (W - 0.02), 0.006 + curl * curl * 0.9, D / 2 - 0.1 - v * (D - 0.1)];
+  });
+  page.material.map.anisotropy = 8;
+  page.position.set(-0.01, y, 0);
+  page.rotation.y = 0.06;
+  group.add(page);
+  group.userData.handle = [0.01, y - 0.13, 0.6];
+  return group;
+};
+
+SHAPES.stickers = () => {
+  // Two closed notebooks, and on top of them an open one: both pages are full of stickers
+  const group = new THREE.Group(), parts = [], at = piecesAt(parts), flat = Math.PI / 2, W = 1.24, D = 0.86, paper = '#b0a996', wire = '#77787c';
+  const rings = (put, x, y, deep, r) => { for (let i = 0; i < 13; i++) put(new THREE.TorusGeometry(r, 0.011, 5, 12), wire, x, y, (i / 12 - 0.5) * deep); };
+  for (const [y, turn, x, cover, spine] of [[0, 0.2, 0.05, '#1f6f72', '#164c4e'], [0.12, -0.16, -0.05, '#a8336a', '#742048']]) {
+    const book = at([x, y, 0], 0, turn, 0);
+    book(box(0.8, 0.018, 0.96), cover, 0, 0.012, 0); book(box(0.77, 0.08, 0.93), paper, 0, 0.06, 0); book(box(0.8, 0.018, 0.96), cover, 0, 0.108, 0);
+    book(box(0.07, 0.122, 0.965), spine, 0.39, 0.06, 0);
+  }
+  const open = at([0, 0.24, 0], 0, 0.04, 0);
+  for (const s of [-1, 1]) {
+    open(box(W / 2 + 0.01, 0.018, D + 0.04), '#5b3a94', s * (W / 4 + 0.012), 0.01, 0);
+    open(box(W / 2 - 0.03, 0.05, D), paper, s * (W / 4 + 0.01), 0.044, 0);
+    open(box(W / 2 - 0.026, 0.005, D + 0.004), '#7f7a6c', s * (W / 4 + 0.01), 0.045, 0);
+  }
+  rings(open, 0, 0.055, D - 0.08, 0.046);
+  // Some have come loose and stick out between the pages
+  const star = Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 0.045 : 0.1, a = i * Math.PI / 5; return [Math.sin(a) * r, Math.cos(a) * r]; });
+  at([-0.42, 0.13, -0.48], -flat, 0, 0.3)(slab(star, 0.008), '#c4930f', 0, 0, 0);
+  at([0.3, 0.235, -0.5], -flat, 0, -0.4)(slab(star, 0.008), '#2f7fb0', 0, 0, 0);
+  // The cord is tied to the wire
+  parts.push([bend([[0, 0.3, D / 2 - 0.06], [0, 0.33, D / 2], [0, 0.29, D / 2 + 0.08], [0, 0.24, D / 2 + 0.14]], 0.02, 12), '#a88a58'], [ball(0.046, 8), '#a88a58', 0, 0.24, D / 2 + 0.14]);
+  group.add(solid(parts));
+  const pages = decal(W, D, (g, w, h) => {
+    g.scale(w / 620, h / 430);
+    g.fillStyle = paper; g.fillRect(0, 0, 620, 430);
+    g.fillStyle = '#857f70'; g.fillRect(300, 0, 20, 430);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const colours = ['#a83a2c', '#2f6fa3', '#c4930f', '#4d8a3a', '#7a4a9c', '#c0602a', '#2a8a8a', '#b0447a'];
+    ['🌈', '⭐', '🍓', '🦄', '🐸', '🌻', '❤️', '🚀', '🍕', '🦋', '🐻', '🎸'].forEach((icon, i) => {
+      const page = i > 5 ? 1 : 0, col = i % 2, row = (i % 6) >> 1;
+      g.save();
+      g.translate(80 + page * 318 + col * 142, 76 + row * 139); g.rotate(((i * 7) % 5 - 2) * 0.13);
+      g.beginPath();
+      if (i % 3 === 1) g.rect(-59, -59, 118, 118); else g.arc(0, 0, 65, 0, 7);
+      g.fillStyle = colours[i % 8]; g.fill();
+      g.strokeStyle = '#c2bcae'; g.lineWidth = 7; g.stroke();
+      g.fillStyle = '#222'; g.font = '84px sans-serif'; g.fillText(icon, 0, 5);
+      g.restore();
+    });
+  }, 420);
+  pages.material.map.anisotropy = 8;
+  pages.position.y = 0.24 + 0.0715;
+  pages.rotation.set(-flat, Math.PI + 0.04, 0, 'YXZ');
+  group.add(pages);
+  group.userData.handle = [0, 0.24, D / 2 + 0.14];
+  return group;
+};
+
+SHAPES.penmug = () => {
+  // A mug from a computer company, with its ear at +Z for the cord. The name is on it three times, so that you can read it from every side
+  const group = new THREE.Group(), parts = [], at = piecesAt(parts), flat = Math.PI / 2, R = 0.43, H = 0.84, cream = '#a8a08a', blue = '#1d3f7a', dark = '#1c1a18';
+  const wall = [[0, 0], [R - 0.05, 0], [R - 0.01, 0.03], [R, 0.08], [R, H - 0.03], [R - 0.02, H], [R - 0.045, H - 0.02], [R - 0.05, H - 0.3]];
+  const china = [[new THREE.LatheGeometry(wall.map(p => new THREE.Vector2(...p)), 36), cream], [new THREE.TorusGeometry(R - 0.022, 0.024, 6, 36), blue, 0, H - 0.012, 0, flat],
+    [bend([[0, 0.68, R - 0.03], [0, 0.72, R + 0.12], [0, 0.6, R + 0.27], [0, 0.4, R + 0.28], [0, 0.23, R + 0.16], [0, 0.17, R], [0, 0.16, R - 0.14]], 0.055, 26), cream]];
+  parts.push([tube(R - 0.05, R - 0.05, 0.02, 24), dark, 0, H - 0.26, 0]);
+  // Pens: [round the mug, how far from the middle, how far they lean, length, kind, colour, colour of the cap]
+  const pens = [[0.2, 0.3, 0.2, 1.22, 'pen', '#1d4b9e', '#1d4b9e'], [0.95, 0.28, 0.26, 1.12, 'pen', '#b0a998', '#a3231c'], [1.6, 0.3, 0.16, 1.3, 'pencil', '#c4930f'],
+    [2.3, 0.3, 0.3, 1.14, 'pen', '#22242a', '#22242a'], [2.95, 0.29, 0.2, 1.24, 'marker', '#2f7a3a', '#1f5227'], [3.6, 0.3, 0.27, 1.1, 'pen', '#b0a998', '#1d4b9e'],
+    [4.25, 0.29, 0.17, 1.26, 'click', '#8a2438'], [4.95, 0.3, 0.3, 1.16, 'pencil', '#3f7f4c'], [5.65, 0.29, 0.22, 1.18, 'pen', '#a3231c', '#a3231c'],
+    [0.6, 0.12, 0.05, 1.36, 'click', '#5f6166'], [2.7, 0.13, 0.1, 1.3, 'marker', '#b05a1c', '#7a3c10'], [4.6, 0.12, 0.08, 1.4, 'pen', '#7a4a9c', '#532f70']];
+  for (const [a, far, lean, long, kind, hex, cap] of pens) {
+    const low = 0.12, pen = at([Math.sin(a) * (far - lean * 0.6), low, Math.cos(a) * (far - lean * 0.6)], Math.cos(a) * lean, 0, -Math.sin(a) * lean), end = long - low, r = kind === 'marker' ? 0.055 : 0.034;
+    pen(tube(r, r, end, kind === 'pencil' ? 6 : 10), hex, 0, end / 2, 0);
+    if (kind === 'pencil') { // it stands on its eraser
+      pen(tube(0.012, 0.034, 0.11, 6), '#b08a5a', 0, end + 0.055, 0); pen(tube(0, 0.012, 0.035, 6), dark, 0, end + 0.127, 0);
+    } else if (kind === 'click') {
+      pen(tube(0.036, 0.036, 0.03, 10), '#96938b', 0, end - 0.24, 0); pen(tube(0.016, 0.016, 0.07, 8), '#96938b', 0, end + 0.035, 0);
+      pen(box(0.022, 0.22, 0.014), '#96938b', 0, end - 0.12, -r - 0.012);
+    } else {
+      pen(tube(r + 0.008, r + 0.012, 0.32, 10), cap, 0, end - 0.14, 0); pen(tube(r * 0.6, r + 0.006, 0.03, 10), cap, 0, end + 0.034, 0);
+      pen(box(0.024, 0.25, 0.016), cap, 0, end - 0.12, -r - 0.022);
+    }
+  }
+  const print = decal(2.2, 0.42, (g, w, h) => {
+    g.scale(w / 1100, h / 210);
+    g.fillStyle = blue; g.fillRect(0, 0, 1100, 14); g.fillRect(0, 196, 1100, 14);
+    g.font = 'bold 84px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const x of [185, 550, 915]) g.fillText('Com-Share', x, 108, 335);
+  }, 460);
+  print.geometry = computerSheet(40, 1, (u, v) => { const a = (u - 0.5) * 2.2 / R; return [-Math.sin(a) * (R + 0.004), 0.62 - v * 0.42, -Math.cos(a) * (R + 0.004)]; });
+  print.material.map.anisotropy = 8;
+  group.add(solid(parts), solid(china, glossMat), print);
+  group.userData.handle = [0, 0.5, R + 0.29];
+  return group;
+};
+
+SHAPES.slides = () => {
+  // A grey metal box with two rows of slides on edge, and its lid open at the +Z end. Some stick out, so that you see the pictures
+  const group = new THREE.Group(), parts = [], at = piecesAt(parts), flat = Math.PI / 2, W = 0.92, H = 0.4, D = 0.98, metal = '#5d6b70', inner = '#333c40', steel = '#96938b';
+  const frames = ['#b0aa9c', '#a8a294', '#b4aea0'], size = 0.37;
+  parts.push([box(W, 0.03, D), metal, 0, 0.015, 0], [box(W, H, 0.03), metal, 0, H / 2, D / 2 - 0.015], [box(W, H, 0.03), metal, 0, H / 2, 0.015 - D / 2], [box(0.03, H, D), metal, 0, H / 2, 0],
+    [box(W - 0.04, 0.02, D - 0.04), inner, 0, 0.12, 0]);
+  for (const s of [-1, 1]) parts.push([box(0.03, H, D), metal, s * (W / 2 - 0.015), H / 2, 0]);
+  const lid = at([0, H, D / 2], 0.28, 0, 0); // it leans back a little
+  lid(box(W + 0.02, 0.66, 0.03), metal, 0, 0.33, 0.01); lid(box(W - 0.06, 0.58, 0.012), '#a19a86', 0, 0.33, -0.012);
+  for (let i = 0; i < 9; i++) lid(box(W - 0.16, 0.007, 0.006), '#5a5448', 0, 0.12 + i * 0.053, -0.02); // the list of what is on them, that nobody ever filled in
+  for (const s of [-1, 1]) lid(box(0.03, 0.66, 0.09), metal, s * (W / 2 - 0.005), 0.33, -0.025);
+  lid(box(W + 0.02, 0.03, 0.09), metal, 0, 0.65, -0.025);
+  parts.push([tube(0.022, 0.022, W, 8), steel, 0, H, D / 2 + 0.005, 0, 0, flat], [box(0.16, 0.09, 0.02), steel, 0, H - 0.03, -D / 2 - 0.008]);
+  // The slides. up: how far one sticks out; those that do show a picture
+  const shown = { 0: [0.12, 0], 7: [0.17, 1], 22: [0.2, 2], 32: [0.14, 3] }, faces = [];
+  for (let i = 0; i < 36; i++) {
+    const row = i % 2 ? 1 : -1, z = -D / 2 + 0.07 + (i >> 1) * 0.049, [up, picture] = shown[i] || [((i * 7) % 5) * 0.006, -1], lean = 0.12 + ((i * 5) % 4) * 0.02;
+    if (i === 19 || i === 27) continue; // somebody borrowed those
+    const x = row * 0.222, y = 0.14 + up, slide = at([x, y, z], lean, 0, 0);
+    slide(box(size, size, 0.024), frames[i % 3], 0, size / 2, 0);
+    if (picture < 0) slide(box(0.05, 0.026, 0.026), i % 4 ? '#a3231c' : '#1d4b9e', -0.12, size - 0.012, 0); // a dot on the corner says which way up it goes
+    else faces[picture] = [x, y, z, lean];
+  }
+  // The handle at the back
+  parts.push([bend([[-0.13, 0.27, D / 2], [-0.12, 0.25, D / 2 + 0.09], [0.12, 0.25, D / 2 + 0.09], [0.13, 0.27, D / 2]], 0.02, 14), steel]);
+  group.add(solid(parts));
+  // Four holiday pictures and the label are one drawing
+  const film = decal(1.25, 0.25, (g, w, h) => {
+    g.scale(w / 1000, h / 200);
+    const part = (i, sky, land, more) => {
+      g.save(); g.translate(i * 200, 0);
+      g.fillStyle = '#b0aa9c'; g.fillRect(0, 0, 200, 200); g.beginPath(); g.rect(26, 44, 148, 112); g.clip();
+      g.fillStyle = sky; g.fillRect(0, 0, 200, 200); g.fillStyle = land; g.fillRect(0, 118, 200, 90); more(); g.restore();
+    };
+    const shape = (hex, path) => { g.fillStyle = hex; g.fill(new Path2D(path)); };
+    part(0, '#4a90b8', '#3f7a35', () => { shape('#5d6b80', 'M20 122L78 58L112 96L134 74L184 122Z'); shape('#c2bcae', 'M78 58L62 76L76 80L90 72Z'); });
+    part(1, '#d0762c', '#1f3f66', () => { shape('#e0b03a', 'M66 118A34 34 0 0 1 134 118Z'); shape('#c98a30', 'M76 126H124V131H76ZM84 138H116V143H84Z'); });
+    part(2, '#6aa0b4', '#b8944e', () => { shape('#2a2420', 'M92 80H106V150H92Z'); shape('#2f6f30', 'M99 82C70 56 52 74 46 92C66 80 84 80 99 86C116 78 134 80 152 94C146 72 126 58 99 82Z'); shape('#2a7a9c', 'M120 118H200V132H120Z'); });
+    part(3, '#86a8b0', '#4d7a34', () => { shape('#7a5233', 'M60 134C56 98 90 88 116 94C140 96 150 116 144 140H62Z'); shape('#8a5f3c', 'M126 84L132 76L140 86C154 90 158 108 146 116C130 118 118 104 126 84Z'); shape('#1a1412', 'M142 98A4 4 0 1 0 150 98A4 4 0 1 0 142 98ZM150 106H158V112H150Z'); });
+    g.translate(800, 0); g.fillStyle = '#b0a684'; g.fillRect(0, 0, 200, 200); g.fillStyle = '#a3231c'; g.fillRect(0, 0, 200, 30);
+    g.fillStyle = '#26211c'; g.textAlign = 'center'; g.font = 'bold 72px Helvetica, Arial, sans-serif'; g.fillText('SLIDES', 100, 112, 184);
+    g.font = 'italic bold 50px Georgia, serif'; g.fillText('1974', 100, 172);
+  }, 800), sheet = film.geometry = new THREE.PlaneGeometry(1, 1, 6, 1).toNonIndexed(), { position: spot, uv } = sheet.attributes;
+  for (let i = 0; i < 36; i++) {
+    const n = Math.floor(i / 6), u = (spot.getX(i) + 0.5) * 6 - n - 0.5, v = spot.getY(i) + 0.5; // u from -0.5 to 0.5, v from 0 to 1
+    const p = new THREE.Vector3(-u, v, 0), part = Math.min(n, 4);
+    if (n < 4) p.multiply(new THREE.Vector3(size, size, 1)).setZ(-0.0135).applyEuler(new THREE.Euler(faces[n][3], 0, 0)).add(new THREE.Vector3(...faces[n]));
+    else if (n < 5) p.set(p.x * 0.62, 0.06 + p.y * 0.26, -D / 2 - 0.001);
+    else p.set(u * 0.7, 0.18 + p.y * 0.32, 0.026).applyEuler(new THREE.Euler(0.28, 0, 0)).add(new THREE.Vector3(0, H, D / 2)); // the label is on the back of the lid too
+    spot.setXYZ(i, p.x, p.y, p.z);
+    uv.setX(i, (part + u + 0.5) / 5);
+  }
+  sheet.computeVertexNormals();
+  film.material.map.anisotropy = 8;
+  group.add(film);
+  group.userData.handle = [0, 0.25, D / 2 + 0.09];
   return group;
 };
 
@@ -8100,7 +8304,7 @@ function sinkRaft() {
     if (beside) { sendHarry(beside.c, beside.r, PUSHED_PACE); harry.wet = harry.washed = true; land(harry); }
     lost = loseGift({ c, r });
   }
-  showMessage('Splash! The beavers sank the raft' + (lost ? ', and ' + ITEM_CATALOG[lost.type].name + ' ' + (/s$/.test(ITEM_CATALOG[lost.type].name) ? 'are' : 'is') + (onDam(lost) ? ' on their dam now' : ' lying on the bank') : ''));
+  showMessage('Splash! The beavers sank the raft' + (lost ? ', and ' + ITEM_CATALOG[lost.type].name + ' ' + (isMany(ITEM_CATALOG[lost.type].name) ? 'are' : 'is') + (onDam(lost) ? ' on their dam now' : ' lying on the bank') : ''));
 }
 function loseGift(at) {
   // What Harry had in his hand goes to the beavers' dam. He wants it back, so it is on his list again
@@ -8192,7 +8396,7 @@ function rescueFromWater() {
   for (const item of items) {
     if (isLoose(item)) floatUp(item);
     if (!isLoose(item) || !item.found || onDam(item) || !fishCells(item).length) { item.waits = 0; continue; }
-    const name = ITEM_CATALOG[item.type].name, many = /s$/.test(name);
+    const name = ITEM_CATALOG[item.type].name, many = isMany(name);
     if (!item.waits) {
       item.waits = frameCount;
       if (isAfloat(item)) showMessage(name + (many ? ' float' : ' floats') + ' up in the water. A beaver may take ' + (many ? 'them' : 'it') + ' to the dam');

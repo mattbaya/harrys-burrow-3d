@@ -77,8 +77,8 @@ harrys-burrow-3d/
 
 ### Shapes made in code
 
-- `solid()` melts any number of coloured primitives into one mesh, so a thing costs one to three draw calls. `decal()` paints a flat picture on a canvas. `box`, `ball`, `tube`, `bend`, and `slab` make the primitives.
-- `SHAPES.<type>()` makes each of Harry's things, and the bamboo. A thing stands on y = 0, has its telling side towards -Z or up, and is held by its cord at `userData.handle` on the +Z side. `createItemMesh()` builds each kind once and then clones it. Every type in `ITEM_CATALOG` needs a shape; a plain box is the fallback.
+- `solid()` melts any number of coloured primitives into one mesh, so a thing costs one to three draw calls. `decal()` paints a flat picture on a canvas. `box`, `ball`, `tube`, `bend`, and `slab` make the primitives. `piecesAt()` places a group of them that is turned as a whole.
+- `SHAPES.<type>()` makes each of Harry's things, and the bamboo. A thing stands on y = 0, has its telling side towards -Z or up, and is held by its cord at `userData.handle` on the +Z side. `createItemMesh()` builds each kind once and then clones it. Every type in `ITEM_CATALOG` needs a shape; a plain box is the fallback. A new type also needs a place in the lists in `LEVELS`, because only the levels after 8 pick from the whole catalog, and a line in `HOLD_LIKE` if Harry should not hold it up flat. `isMany()` decides between "is" and "are" from the words before " of ".
 - `ANIMALS.<type>(size)` makes an animal with its feet at the origin and its nose towards +Z. `userData.pose({ stride, effort, sit, chew, dig })` moves its joints. `userData.stride` is the ground it covers in one round of `stride`, so that its feet don't slide.
 - Colours lighter than about `#b8b2a4` burn out to white in the sun.
 
