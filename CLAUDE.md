@@ -24,7 +24,7 @@ harrys-burrow-3d/
   - `l = 2..BEDROCK_LAYER - 1` — dirt layers
   - `l = BEDROCK_LAYER` — bedrock floor, 4 to 8 levels down
 - Characters and items on the grass are in the sky layer. Rocks, dirt cubes, and poop on the grass are in the surface layer, on top of the solid block there.
-- The simulation (`update`) runs in fixed 1/60 s steps, separate from drawing, so game speed does not depend on the frame rate. Timers counted in ticks are in 60ths of a second.
+- The simulation (`update`) runs in fixed 1/60 s steps, separate from drawing, so game speed does not depend on the frame rate. Timers counted in ticks are in 60ths of a second. On the fast levels more of these steps are played per second (`gameSpeed()`), so a step stays the same and nothing else has to know about it.
 - The player (wombat), Harry, the pandas, thieves, and the AI wombat live on the grid. Their cell changes at once and their mesh catches up by walking there. Loose objects glide.
 - The wombat, Harry, and trees are loaded from `models/*.glb`; everything else (items, pandas and other animals, bamboo, rocks, dirt cubes, boulders, poop walls) is procedural.
 
@@ -35,8 +35,10 @@ harrys-burrow-3d/
 - Any kind of animal may be missing. Without pigs `aiWombat` is an empty object, so check `aiWombat.mesh`. The rows of the panel are hidden for whoever isn't there.
 - `enterLevel()` builds the yard and then shows the screen over it (`showIntro()`, `state` is `'intro'`). `portrait()` takes the pictures with the game's own shapes. When somebody or something new is added to the game, give it an `intro`.
 - What lies on the grass at the start is `untouched` until your wombat has had it, or Harry would collect it himself.
-- The level to start on is picked on the first screen and on the one after the last level (`#levelPick`, radio buttons made from `LEVELS`; `pickLevel()` sets `firstLevel`). `?level=5` in the address picks one beforehand. `showOverlay()` hides the choice on every other screen. Nothing is saved between visits.
-- `nose`, `stays`, and `waits` keep the last two yards from taking too long: how soon your wombat can sniff again (`NOSE_REST` elsewhere), how long Harry stays between two walks (`HARRY_STAYS`), and after how much waiting he gets over bamboo and wide water by himself on his way home (never elsewhere). Without them a game there that has gone on for a while takes two to four times as long.
+- There is no last level. After the ones in `LEVELS` (`YARDS` of them), `levelAt(idx)` makes more, as copies of the last one with another name (`FAR_YARDS`) and other things on the list, and adds them to `LEVELS`. Use `levelAt()` for a level that may not have been made yet.
+- From level 8 on the whole game goes faster, `SPEED_UP` more on each level, up to `TOP_SPEED` (`speedOf()`, `gameSpeed()`). Your wombat goes faster along with everybody, so the chances stay as they are. Harry's dance is always at the usual speed. A countdown on the screen goes through `secondsLeft()`, which turns seconds of the game into real ones. `since` in `heldMoves` makes a short tap one step there, because a step is over before the key is up.
+- The level to start on is picked on the first screen (`#levelPick`, radio buttons made from `LEVELS`; `pickLevel()` sets `firstLevel`). `?level=5` in the address picks one beforehand, also one without a button, like 12. `showOverlay()` hides the choice on every other screen. Nothing is saved between visits.
+- `nose`, `stays`, and `waits` keep the yards from level 7 on from taking too long: how soon your wombat can sniff again (`NOSE_REST` elsewhere), how long Harry stays between two walks (`HARRY_STAYS`), and after how much waiting he gets over bamboo and wide water by himself on his way home (never elsewhere). Without them a game there that has gone on for a while takes two to four times as long.
 
 ### Terrain rendering
 

@@ -430,8 +430,26 @@ const LEVELS = [
     rocks: 18, trees: [7, 9], boulders: [4, 7], thieves: ['panda','kangaroo','emu','tassie'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true, nose: 20, stays: [70, 100], waits: 60,
     intro: { title: 'The whole yard', who: [{ shape: ['tassie'], name: 'The Tasmanian devil', does: [
       'One more thief comes over the fence with the kangaroo and the emu when Harry is away.'] }], text: [
-      'This is the last and the biggest yard, with everybody in it, <b>six</b> things on the list, and the bedrock 8 levels down. Good luck!'] } }
+      'This is the biggest yard, with everybody in it, <b>six</b> things on the list, and the bedrock 8 levels down.',
+      'And from here on it goes faster on every level: everybody, your wombat too, now moves <b>20% faster</b>. Good luck!'] } }
 ];
+// After those it goes on for as long as you like, in yards like the last one, each with other things to find
+const FAR_YARDS = ['The Yard Next Door', 'Across the Road', 'Behind the Barn', 'Down by the Creek', 'Past the Mailbox', 'The Far Paddock'];
+function levelAt(idx) {
+  for (let n = LEVELS.length; n <= idx; n++) {
+    const last = LEVELS[n - 1], name = FAR_YARDS[(n - YARDS) % FAR_YARDS.length], faster = Math.round((speedOf(n) - 1) * 100), top = speedOf(n) === speedOf(n - 1);
+    LEVELS.push({ ...last, name, items: Object.keys(ITEM_CATALOG).sort(() => Math.random() - 0.5).slice(0, last.items.length), intro: { title: name, text: [
+      (n === YARDS ? 'You did it! The whole yard is done. But Harry has heard that there are more treasures out there. ' : '') + 'This yard is as big as the last one, with everybody in it, and six things on the list.',
+      top ? 'It goes as fast here as on the level before: faster than this, nobody can run.' : 'Everybody, your wombat too, now moves <b>' + (faster === 100 ? 'twice as fast as' : faster + '% faster than') + '</b> in the first yards.'] } });
+  }
+  return LEVELS[idx];
+}
+const YARDS = LEVELS.length; // the ones that you can pick on the first screen
+// Every level after the seventh goes a bit faster: the whole game does, so that everybody keeps the same chances
+const SPEED_UP = 0.2, SPEED_FROM = 7, TOP_SPEED = 2;
+function speedOf(idx) { return Math.min(TOP_SPEED, 1 + SPEED_UP * Math.max(0, idx + 1 - SPEED_FROM)); }
+function gameSpeed() { return state === 'playing' ? speedOf(levelIndex) : 1; } // Harry dances at his own pace
+function secondsLeft(seconds) { return Math.ceil(seconds / gameSpeed()); } // what a time in the game is on your clock
 
 // Sound
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -719,7 +737,7 @@ function initThree() {
       if (e.repeat) return; // holding a key is handled by the game loop
       keys[k] = true;
       const move = getCameraRelativeMove(k);
-      if (isMoveKey(k)) heldMoves = heldMoves.filter(h => h.k !== k).concat({ k, move });
+      if (isMoveKey(k)) heldMoves = heldMoves.filter(h => h.k !== k).concat({ k, move, since: frameCount });
       handleKey(k, move);
     });
     document.addEventListener('keyup', e => {
@@ -841,7 +859,7 @@ function zoomView(delta) {
 }
 
 // Harry's dance is always shown from in front of him
-function isShowtime() { return state === 'levelcomplete' || state === 'win'; }
+function isShowtime() { return state === 'levelcomplete'; }
 function shownView() { return isShowtime() ? 'third' : viewMode; }
 
 function cameraStar() { return isShowtime() ? harry.group : cameraTarget === 'ai' && aiWombat.mesh || wombat.mesh; }
@@ -3692,7 +3710,7 @@ async function initLevel(idx) {
   levelStartScore = score;
   scentItem = null;
   setSharpness(bestSharpness());
-  const cfg = LEVELS[idx];
+  const cfg = levelAt(idx);
   setYard(cfg);
 
   // Init grid: everything dirt, then carve out sky as air
@@ -3978,7 +3996,7 @@ async function startGame() {
   document.getElementById('startBtn').blur();
   document.getElementById('overlay').classList.add('hidden');
   document.getElementById('ui').inert = false;
-  // Losing retries the same level; winning (or a first start) begins at the level that is picked
+  // Losing retries the same level; a first start begins at the level that is picked
   const retry = state === 'gameover';
   score = retry ? levelStartScore : 0;
   state = 'loading';
@@ -3987,15 +4005,6 @@ async function startGame() {
   state = 'playing';
 }
 
-async function nextLevel() {
-  if (levelIndex + 1 >= LEVELS.length) {
-    state = 'win';
-    sfx('win');
-    showOverlay('You did it!', 'Every item on Harry\'s Boplist is safe in the wheelbarrow. Harry is one happy wombat-herd.', 'Play Again');
-  } else {
-    await enterLevel(levelIndex + 1);
-  }
-}
 async function enterLevel(idx) {
   // The yard is there already, behind the screen that says who is new in it
   await initLevel(idx);
@@ -4041,14 +4050,14 @@ function portrait(type) {
   target.dispose();
   return faces[type] = picture;
 }
-// The level to start on is picked on the first screen, and again after the last level. ?level=5 in the address picks one beforehand
-let firstLevel = clamp((parseInt((/[?&#]level=(\d+)/.exec(location.search + location.hash) || [])[1], 10) || 1) - 1, 0, LEVELS.length - 1);
+// The level to start on is picked on the first screen. ?level=5 in the address picks one beforehand, also one that has no button, like 9
+let firstLevel = clamp((parseInt((/[?&#]level=(\d+)/.exec(location.search + location.hash) || [])[1], 10) || 1) - 1, 0, 98);
 
 function pickLevel(idx) {
-  const cfg = LEVELS[idx], who = [cfg.pigs && 'pigs', cfg.squirrels && 'squirrels', cfg.beavers && 'beavers', cfg.thieves.length && 'thieves', cfg.pandas && 'pandas'].filter(Boolean);
+  const cfg = levelAt(idx), button = document.querySelector('#levelPick input[value="' + idx + '"]'), who = [cfg.pigs && 'pigs', cfg.squirrels && 'squirrels', cfg.beavers && 'beavers', cfg.thieves.length && 'thieves', cfg.pandas && 'pandas'].filter(Boolean);
   firstLevel = idx;
-  document.querySelector('#levelPick input[value="' + idx + '"]').checked = true;
-  setText('levelAbout', cfg.name + ': ' + cfg.items.length + ' things to find. ' + (who.length ? 'Look out for ' + who.join(', ').replace(/, (?=[^,]*$)/, ' and ') : 'Nobody else is about') + '.');
+  if (button) button.checked = true;
+  setText('levelAbout', (button ? '' : 'Level ' + (idx + 1) + ', ') + cfg.name + ': ' + cfg.items.length + ' things to find. ' + (who.length ? 'Look out for ' + who.join(', ').replace(/, (?=[^,]*$)/, ' and ') : 'Nobody else is about') + '.');
 }
 LEVELS.forEach((cfg, i) => {
   const label = document.createElement('label'), input = document.createElement('input'), number = document.createElement('span');
@@ -4068,7 +4077,7 @@ function showOverlay(title, text, btn) {
   document.getElementById('overlayText').innerHTML = text;
   const credits = document.querySelector('#overlay .credits');
   if (credits) credits.style.display = 'none'; // they are on the first screen
-  document.getElementById('levelPick').classList.toggle('hidden', state !== 'win');
+  document.getElementById('levelPick').classList.add('hidden'); // and so is this
   document.getElementById('startBtn').textContent = btn;
   document.getElementById('overlay').classList.remove('hidden');
   document.getElementById('ui').inert = true; // keep Tab inside the overlay
@@ -5032,7 +5041,7 @@ function robber() {
 }
 const NOSE_REST = 60; // seconds before your wombat can sniff again
 function useSniff() {
-  if (wombat.sniffCooldown > 0) return showMessage('Your nose needs a rest: ' + Math.ceil(wombat.sniffCooldown / 60) + ' more seconds');
+  if (wombat.sniffCooldown > 0) return showMessage('Your nose needs a rest: ' + secondsLeft(wombat.sniffCooldown / 60) + ' more seconds');
   const targets = scentTargets();
   if (!targets.length) {
     const thief = robber();
@@ -5250,7 +5259,7 @@ function celebrate(dt) {
   updateWater();
   if (harry.dance >= DANCE_TICKS) {
     state = 'loading';
-    nextLevel();
+    enterLevel(levelIndex + 1);
   }
 }
 
@@ -5260,7 +5269,8 @@ function updateWombat(dt) {
   if (wombat.bumpTimer > 0) wombat.bumpTimer--;
   if (!wombat.moving) {
     const held = !keys['shift'] && !(wombat.bumpTimer > 0) && heldMoves[heldMoves.length - 1];
-    const next = queuedMove || held;
+    const tap = held && gameSpeed() > 1 && frameCount - held.since < MOVE_TICKS * gameSpeed(); // on a fast level a step is over before you let go of the key
+    const next = queuedMove || !tap && held;
     queuedMove = null;
     if (next) handleKey(next.k, next.move);
   }
@@ -11337,11 +11347,11 @@ function getHintText() {
   // One line telling the player what matters right now
   if (state === 'levelcomplete') return 'That\'s everything on the Boplist!';
   const name = i => ITEM_CATALOG[i.type].name;
-  if (dazed(wombat) && soggy(wombat)) return '💦 You are soaked and dizzy. ' + Math.ceil((wombat.dazedUntil - frameCount) / 60) + ' seconds more';
-  if (dazed(wombat)) return '💫 You see stars. ' + Math.ceil((wombat.dazedUntil - frameCount) / 60) + ' seconds more. Keep moving when you are near a squirrel\'s tree';
+  if (dazed(wombat) && soggy(wombat)) return '💦 You are soaked and dizzy. ' + secondsLeft((wombat.dazedUntil - frameCount) / 60) + ' seconds more';
+  if (dazed(wombat)) return '💫 You see stars. ' + secondsLeft((wombat.dazedUntil - frameCount) / 60) + ' seconds more. Keep moving when you are near a squirrel\'s tree';
   if (wombatAboard()) {
     const left = raft.pushedOff === undefined ? RAFT_TIME : RAFT_TIME - Math.floor((frameCount - raft.pushedOff) / 60);
-    if (raft.gnawed) return '🪵 They are gnawing at the raft! ' + Math.max(1, Math.ceil(RAFT_GNAW - raft.gnawed)) + ' seconds left: get to the bank';
+    if (raft.gnawed) return '🪵 They are gnawing at the raft! ' + Math.max(1, secondsLeft(RAFT_GNAW - raft.gnawed)) + ' seconds left: get to the bank';
     return '🪵 Steer the raft with W A S D' + (beavers.length ? left > 0 ? '. The beavers will come in ' + left + ' s' : '. The beavers are coming!' : '') + (harryAboard() ? '' : '. Harry isn\'t on it');
   }
   if (harryAboard() && !carriedLog) return 'Harry is on the raft. Climb on: ' + directionsTo(harry);
@@ -11354,7 +11364,7 @@ function getHintText() {
     if (!harry.trouble && harry.blocked) return 'You are in Harry\'s way. Step aside and let him pass';
     if (!harry.trouble) return 'Harry has everything he wants. Just let him walk to the edge of the yard';
     return '🆘 Harry can\'t get out. ' + (carriedCube ? 'Space: drop the dirt cube' : troubleText()) + ': ' + directionsTo({ ...(harry.trouble.what === 'bamboo' ? harry.trouble.from : harry.trouble), l: SKY }) +
-      (LEVELS[levelIndex].waits && ['bamboo', 'drop', 'water'].includes(harry.trouble.what) ? ' · or he goes by himself in ' + Math.max(1, Math.ceil(LEVELS[levelIndex].waits - harry.waited)) + ' s' : '');
+      (LEVELS[levelIndex].waits && ['bamboo', 'drop', 'water'].includes(harry.trouble.what) ? ' · or he goes by himself in ' + Math.max(1, secondsLeft(LEVELS[levelIndex].waits - harry.waited)) + ' s' : '');
   }
   const thief = robber();
   if (thief) return 'Catch the ' + thief.type + ', it has ' + name(thief.holding) + ': ' + directionsTo({ c: thief.c, r: thief.r, l: SKY });
@@ -11379,7 +11389,7 @@ function getHintText() {
   if (scentItem && isLoose(scentItem) && onDam(scentItem)) return ITEM_CATALOG[scentItem.type].icon + ' ' + name(scentItem) + ' is on the beavers\' dam. Get next to it, over a log or dirt if there is water: ' + directionsTo(scentItem);
   if (scentItem && depthTold === scentItem) return '🎯 Right depth! ' + ITEM_CATALOG[scentItem.type].icon + ' ' + name(scentItem) + ' is on this level, dig sideways: ' + directionsTo(scentItem);
   if (scentItem) return ITEM_CATALOG[scentItem.type].icon + ' ' + name(scentItem) + ': ' + directionsTo(scentItem);
-  if (wombat.sniffCooldown > 0) return 'Walk about: you smell what is buried close by. Q works again in ' + Math.ceil(wombat.sniffCooldown / 60) + ' s';
+  if (wombat.sniffCooldown > 0) return 'Walk about: you smell what is buried close by. Q works again in ' + secondsLeft(wombat.sniffCooldown / 60) + ' s';
   return 'Press Q to sniff out the nearest item on the Boplist';
 }
 
@@ -11400,7 +11410,7 @@ function updateUI() {
   }
 
   for (const [cd, id] of [[wombat.poopCooldown, 'poopReady'], [wombat.sniffCooldown, 'sniffReady'], [wombat.callCooldown, 'callReady']]) {
-    setText(id, cd <= 0 ? 'READY' : Math.ceil(cd / 60) + 's');
+    setText(id, cd <= 0 ? 'READY' : secondsLeft(cd / 60) + 's');
     document.getElementById(id).className = cd <= 0 ? 'ready' : 'cool';
   }
 
@@ -11452,7 +11462,7 @@ function animate() {
   const elapsed = clock.getDelta();
   const dt = Math.min(elapsed, 0.1);
   if (state === 'playing') tuneSharpness(elapsed * 1000);
-  stepDebt += dt;
+  stepDebt += dt * gameSpeed();
   const before = state;
   while (stepDebt >= STEP) { stepDebt -= STEP; update(STEP); }
   if (before === 'levelcomplete' && state === 'loading') return; // the next level is about to be built: leave Harry on the screen
