@@ -229,7 +229,7 @@
       <p>Harry's treasures are scattered round the yard, and some are buried. Sniff them out, dig them up, and bring everything on his Boplist back to him. Then see him safely to the edge of the yard.</p>
       <p><b>Q</b> sniff for the nearest item &bull; <b>WASD</b> or arrows to walk and dig &bull; <b>K</b> dig down &bull; <b>I</b> climb up &bull; <b>Space</b> pick up and drop</p>
       <p><b>V</b> or the scroll wheel changes the view: overhead, third person behind the wombat, or first person through its eyes. Drag to look around.</p>
-      <p>Come within three blocks of something buried and you smell it: it shows through the dirt, at the bottom of a green shaft. Dig down there, one block for each frame. <b>Q</b> does the same for things that are further away.</p>
+      <p>Come within three blocks of something buried and you smell it: it shows through the dirt, at the bottom of a golden shaft. Dig down there, one block for each frame. When it glows <b>green</b> you can reach it: press <b>Space</b>. <b>Q</b> does the same for things that are further away.</p>
       <p>When you're underground, the dirt above you turns see-through. Watch out for holes: you and Harry both fall in them. To get him out, get right below him and bump him up.</p>
       <p>The first yard is small and quiet. Each one after it is bigger, and somebody new moves in.</p>
     </div>
@@ -401,6 +401,7 @@ const LEVELS = [
     rocks: 8, trees: [4, 5], boulders: [2, 4], thieves: [], harryLeaves: false, pigs: true, squirrels: true,
     intro: { title: 'Squirrels in the trees', who: [{ shape: ['squirrel'], name: 'The squirrels', does: [
       'They live in the trees, and climb over walls. But whoever comes near their tree may get an acorn thrown at them, and a hit leaves you seeing stars for ten seconds. Keep moving.',
+      'If they hit Harry while he has something in his hand, they take it and put it on top of a tree far away. Shake it out of there with <b>Space</b> and bring it back to him.',
       'Beavers that want to fell their tree get the first ones.',
       'Trees drop acorns now, and the squirrels bury them where a new tree can grow. After a minute a sprout comes up, and after five it is full-grown and a new squirrel moves in.',
       'When a beaver fells a tree, three acorns fall, and all the squirrels hurry to plant them.',
@@ -564,10 +565,17 @@ function itemInReach() {
     cells.push([c + dc, r + dr, l]);
   }
   if (l === SKY) cells.push(...cells.filter(p => p[2] === SKY && !solidAt(p[0], p[1], SURFACE)).map(p => [p[0], p[1], SURFACE]));
-  const near = cells.flatMap(p => items.filter(i => isLoose(i) && i.found && Math.round(i.c) === p[0] && Math.round(i.r) === p[1] && Math.round(i.l) === p[2]));
+  const at = (i, p) => Math.round(i.c) === p[0] && Math.round(i.r) === p[1] && Math.round(i.l) === p[2];
+  const near = cells.flatMap(p => items.filter(i => isLoose(i) && i.found && at(i, p)));
+  near.push(...cells.flatMap(p => rootedAt(p[0], p[1]) ? [] : items.filter(i => i.smelled && !i.found && isLoose(i) && isWanted(i.type) && at(i, p)))); // still in the earth: it pulls it out
   const under = ({ mesh }) => Math.hypot(mesh.position.x - worldX(c), mesh.position.z - worldZ(r)) < BLOCK;
   if (l <= SURFACE) near.push(...items.filter(i => i.inTree && !i.stolen && !i.delivered && (Math.hypot(i.c - c, i.r - r) <= 2.3 || under(i)))); // close enough to headbutt the trunk, or right under it
   return near.find(i => isWanted(i.type)) || near[0];
+}
+function prizeInReach() {
+  // The thing on the list that Space would take now: that one glows green. What your wombat has already, it doesn't need twice
+  const i = carriedItem || carriedLog ? null : itemInReach();
+  return i && isWanted(i.type) && !(pouchItem && pouchItem.type === i.type) ? i : null;
 }
 function dirtCubeAt(c, r, l) {
   // The top one of a pile, so that nothing is left hanging when it is taken away
@@ -700,7 +708,7 @@ function initThree() {
 
     // Sniff indicator line
     const sniffGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-    const sniffMat = new THREE.LineBasicMaterial({ color: 0x64ff96, transparent: true, opacity: 0.7, depthTest: false });
+    const sniffMat = new THREE.LineBasicMaterial({ color: 0xffc23d, transparent: true, opacity: 0.7, depthTest: false });
     sniffLine = new THREE.Line(sniffGeo, sniffMat);
     sniffLine.visible = false;
     sniffLine.renderOrder = 50;
@@ -1243,9 +1251,8 @@ function createScentBeacon() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 64;
   const g = cv.getContext('2d');
-  g.strokeStyle = '#64ff96'; g.lineWidth = 6;
+  g.strokeStyle = '#fff'; g.lineWidth = 6; // it gets its colour in animate()
   g.beginPath(); g.arc(32, 32, 26, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = '#d8ffe4';
   g.beginPath(); g.arc(32, 32, 8, 0, Math.PI * 2); g.fill();
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, fog: false }));
   sprite.renderOrder = 51;
@@ -4379,8 +4386,8 @@ function handleKey(k, move = getCameraRelativeMove(k)) {
 
   // Space toggles item pickup/drop, or dirt cube pickup/drop
   if (lower === ' ') {
-    // Treasure always wins over loose dirt
-    if (carriedCube) dropCube();
+    // Treasure always wins over loose dirt, also over what it has in its mouth
+    if (carriedCube) { dropCube(); if (prizeInReach()) togglePickup(); }
     else if (carriedLog) layLog();
     else if (carriedItem || itemInReach()) togglePickup();
     else if (cubeInReach() && !logFirst()) pickupCube();
@@ -4869,9 +4876,19 @@ function tellDepth() {
   if (!level) { if (!i || i !== depthTold || wombat.l !== i.l) depthTold = null; return; }
   if (depthTold === i || wombat.moving) return;
   depthTold = i;
-  if (wombat.c === i.c && wombat.r === i.r) return;
+  if (wombat.c === i.c && wombat.r === i.r || prizeInReach() === i) return;
   sfx('level');
   showMessage('You are on its level! ' + ITEM_CATALOG[i.type].name + ' is at this depth. Now dig sideways: ' + directionsTo(i));
+}
+let reachTold = null; // the buried thing that your wombat has been told it can grab
+function tellReach() {
+  // A clear sign when it has dug far enough
+  const i = prizeInReach();
+  if (!i || i.found) { if (!i || i !== reachTold) reachTold = null; return; }
+  if (reachTold === i) return;
+  reachTold = i;
+  sfx('level');
+  showMessage('You can reach it! Press Space to grab ' + ITEM_CATALOG[i.type].name);
 }
 function tryMove() {
   const { c: dc, r: dr, l: dl } = wombat.dir;
@@ -5067,6 +5084,14 @@ function revealItems(c, r, l) {
 }
 
 
+function unearth(item) {
+  // Out of the earth right beside your wombat. The earth stays where it is
+  if (item.found) return;
+  item.found = true;
+  spawnParticles(item.c, item.r, item.l, 0x8f6b45, 10);
+  sfx('dig');
+  showMessage('You pulled ' + ITEM_CATALOG[item.type].name + ' out of the dirt!');
+}
 function togglePickup() {
   if (carriedItem) {
     const c = wombat.c, r = wombat.r, l = wombat.l;
@@ -5088,6 +5113,7 @@ function togglePickup() {
       item.found = true;
       showMessage('Grabbed ' + ITEM_CATALOG[item.type].name + ' as it fell from the tree!');
     }
+    unearth(item);
     carriedItem = item;
     item.mesh.visible = false;
     sfx('pickup');
@@ -5098,7 +5124,8 @@ function togglePouch() {
   const near = itemInReach(), frontItem = near && !near.inTree ? near : null;
 
   // Stash a thing that lies here, or in front of you
-  if (frontItem && frontItem.found && !frontItem.inPouch && !pouchItem && !carriedItem) {
+  if (frontItem && !frontItem.inPouch && !pouchItem && !carriedItem) {
+    unearth(frontItem);
     pouchItem = frontItem;
     frontItem.inPouch = true;
     frontItem.mesh.visible = false;
@@ -5241,7 +5268,7 @@ function scentTargets() {
 function robber() {
   // A thief, or a panda that wants to bury it, that is off with something Harry still needs, unless your wombat has another one
   const hoarder = pigs.filter(q => q.loot).map(q => ({ type: 'pig', holding: q.loot, c: q.c, r: q.r, mesh: q.mesh }));
-  return [...thieves, ...pandas, ...hoarder].find(({ holding: i }) => i && isWanted(i.type) && ![carriedItem, pouchItem].some(o => o && o.type === i.type));
+  return [...thieves, ...pandas, ...squirrels, ...hoarder].find(({ holding: i }) => i && isWanted(i.type) && ![carriedItem, pouchItem].some(o => o && o.type === i.type));
 }
 const NOSE_REST = 60; // seconds before your wombat can sniff again
 function useSniff() {
@@ -5267,7 +5294,8 @@ function useSniff() {
 const NOSE = 3; // how many blocks away, in every direction
 const traces = new Map(); // what shows through the dirt: thing => { group, thing, shaft }
 const shafts = []; // their shapes, by the number of blocks
-let noseScene = null, noseMask = null, shaftMats = null, glowMap = null;
+const GOLD = '#ffc23d', GREEN = '#4dff7c'; // gold: dig on. Green: Space takes it
+let noseScene = null, noseMask = null, shaftMats = null, nearMats = null, glowMap = null;
 
 function inGround(i) { return isLoose(i) && i.l > SKY && !wetAt(i.c, i.r, i.l); }
 function inNose(i) { return Math.max(Math.abs(i.c - wombat.c), Math.abs(i.r - wombat.r), Math.abs(i.l - wombat.l)) <= NOSE; }
@@ -5312,10 +5340,11 @@ function makeNose() {
     g.strokeStyle = edge; g.lineWidth = wide; g.strokeRect(wide / 2, wide / 2, 128 - wide, 128 - wide);
   }) });
   // Only the far walls, and dark, so that it looks like a pit that is cut open, and not like a tower on the grass
-  shaftMats = [frame('rgba(38,24,12,0.72)', 'rgba(110,215,145,0.75)', 5, THREE.BackSide), frame('rgba(120,255,165,0.1)', 'rgba(150,255,185,1)', 12, THREE.DoubleSide)];
+  shaftMats = [frame('rgba(38,24,12,0.72)', 'rgba(235,180,80,0.75)', 5, THREE.BackSide), frame('rgba(255,200,90,0.1)', 'rgba(255,210,110,1)', 12, THREE.DoubleSide)];
+  nearMats = [frame('rgba(16,58,26,0.72)', 'rgba(90,255,135,0.9)', 8, THREE.BackSide), frame('rgba(90,255,135,0.22)', 'rgba(120,255,160,1)', 16, THREE.DoubleSide)];
   glowMap = paint(g => {
     const light = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    light.addColorStop(0, 'rgba(225,255,205,0.95)'); light.addColorStop(0.45, 'rgba(150,255,170,0.5)'); light.addColorStop(1, 'rgba(100,255,150,0)');
+    light.addColorStop(0, 'rgba(255,255,255,0.95)'); light.addColorStop(0.45, 'rgba(255,255,255,0.5)'); light.addColorStop(1, 'rgba(255,255,255,0)'); // it gets its colour in drawNose()
     g.fillStyle = light; g.fillRect(0, 0, 128, 128);
   });
   noseScene = new THREE.Scene();
@@ -5330,7 +5359,7 @@ function makeNose() {
 
 function drawNose() {
   if (state !== 'playing' || isShowtime()) return;
-  const shown = scentTargets().filter(i => inGround(i) && (i.smelled || i.found || i === scentItem));
+  const prize = prizeInReach(), shown = scentTargets().filter(i => i === prize || inGround(i) && (i.smelled || i.found || i === scentItem));
   traces.forEach((t, i) => {
     if (shown.includes(i)) return;
     t.group.traverse(o => { if (o.material && !Array.isArray(o.material)) o.material.dispose(); });
@@ -5344,7 +5373,7 @@ function drawNose() {
     let t = traces.get(i);
     if (!t) {
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, transparent: true, depthTest: false, depthWrite: false }));
-            glow.position.y = 0.5;
+      glow.position.y = 0.5;
       t = { group: new THREE.Group(), thing: createItemMesh(i.type), glow, shaft: new THREE.Mesh(shaftShape(1), shaftMats) };
       t.shaft.renderOrder = -1; // behind the thing and its glow
       t.group.add(t.glow, t.thing);
@@ -5355,8 +5384,17 @@ function drawNose() {
     t.group.position.copy(i.mesh.position);
     if (i.found) t.thing.rotation.copy(i.mesh.rotation);
     else t.thing.rotation.set(0, cameraAngle + Math.PI, 0); // its front to the camera
-    t.glow.scale.setScalar(2.9 + beat * 0.3);
-    t.shaft.visible = i === scentItem || !i.found && inNose(i);
+    const near = i === prize;
+    t.glow.scale.setScalar(near ? 4.2 + beat * 0.7 : 2.9 + beat * 0.3);
+    t.glow.material.color.set(near ? GREEN : GOLD);
+    t.shaft.material = near ? nearMats : shaftMats;
+    t.thing.traverse(o => { // and the thing itself turns green
+      if (!o.isMesh || !o.material.emissive) return;
+      const mat = o.material, own = mat.userData.own || (mat.userData.own = [mat.emissive.clone(), mat.emissiveIntensity]);
+      if (near) mat.emissive.set('#1fd655'); else mat.emissive.copy(own[0]);
+      mat.emissiveIntensity = near ? 0.55 + beat * 0.3 : own[1];
+    });
+    t.shaft.visible = inGround(i) && (i === scentItem || !i.found && inNose(i));
     if (t.shaft.visible) {
       // From the wombat's own layer to the thing, or from the grass
       const from = Math.max(SURFACE, Math.min(wombat.l, i.l)), to = Math.max(wombat.l, i.l);
@@ -8460,6 +8498,7 @@ function updateWater() {
   fellTrees();
   pointToLoose();
   tellDepth();
+  tellReach();
   updateRaft();
   eyeHarry();
   drip();
@@ -8557,7 +8596,7 @@ function clearBeavers() {
   for (const p of [...spans.values(), ...ramps.values()]) scene.remove(p.mesh);
   for (const t of fallingTrees) discard(t.mesh);
   fillOn.told = planDung.told = pushDirt.told = false;
-  depthTold = null;
+  depthTold = reachTold = null;
   dropRaft();
   for (const a of [wombat, harry]) Object.assign(a, { soggyUntil: 0, wet: false, washed: false, robbed: 0, scared: 0, wary: 0, fouled: 0, hop: false });
   piles.clear(); spans.clear(); ramps.clear(); water.clear(); springs.clear(); plugs.clear(); hurried.clear();
@@ -9379,7 +9418,7 @@ function scatterAcorns(t) {
   for (let i = 0; i < FELLED_ACORNS; i++) dropAcorn(t.c, t.r, true);
   for (const q of squirrels) if (q.job && !q.nut && q.job.what !== 'fetch' && q.job.what !== 'bury') { endSquirrelJob(q); q.wait = 0; }
 }
-function squirrelPace(q) { return q.rush || q.job && q.job.nut && q.job.nut.rush ? 2 : 1; }
+function squirrelPace(q) { return q.robs || q.rush || q.job && q.job.nut && q.job.nut.rush ? 2 : 1; }
 function dropAcorn(c, r, rush = false) {
   // From a tree at this place. rush: the beavers have felled it, and the squirrels hurry to plant these
   if (acorns.length >= MAX_ACORNS * (rush ? 2 : 1) || !LEVELS[levelIndex].squirrels) return;
@@ -9423,7 +9462,7 @@ function throwAcorns() {
     from.y += 0.7;
     mesh.position.copy(from);
     scene.add(mesh);
-    shots.push({ mesh, from, to, who, tick: 0 });
+    shots.push({ mesh, from, to, who, by: q, tick: 0 });
     q.throwAt = frameCount + THROW_REST;
     if (!q.walking) q.look = Math.atan2(to.x - from.x, to.z - from.z);
   }
@@ -9435,6 +9474,7 @@ function throwAcorns() {
     if (k < 1) continue;
     const at = bodyOf(s.who), hit = Math.hypot(at.x - s.to.x, at.z - s.to.z) < BLOCK * 0.6 && Math.abs(at.y - s.to.y) < BLOCK;
     if (hit) daze(s.who);
+    if (hit && s.who === harry) sendSnatcher(s.by);
     const c = gridCX(s.to.x), r = gridCZ(s.to.z), spot = nearestOpenGround(c, r, (cc, rr) => isGrass(cc, rr) && solidAt(cc, rr, SURFACE) && !rootedAt(cc, rr) && !pileAt(cc, rr) && !acorns.some(a => a.c === cc && a.r === rr));
     if (!spot) { discard(s.mesh); continue; }
     s.mesh.rotation.x = 0;
@@ -9449,6 +9489,96 @@ function daze(a) {
   if (a === wombat) { heldMoves = []; queuedMove = null; }
   const name = a === wombat ? 'you' : a === harry ? 'Harry' : pigs.includes(a) ? 'a pig' : beavers.includes(a) ? 'a beaver' : /^[aeiou]/.test(a.type) ? 'an ' + a.type : 'a ' + a.type;
   if (a === wombat || !daze.told) { daze.told = true; showMessage('Bonk! A squirrel hit ' + name + ' with an acorn. ' + (a === wombat ? 'You see stars for 10 seconds' : 'That hurts for 10 seconds')); }
+}
+// A hit on Harry makes him let go of what he has in his hand. The squirrel that threw the acorn comes and takes it, and puts it on top of a tree
+// far away from him. Then it is on his list again, and your wombat has to shake it out of there
+const SNATCH_TIME = 5 * 60, HAUL_TIME = 30 * 60, FAR_TREE = 8; // ticks it has for getting to him, and for getting to the tree; blocks
+function canSnatch() {
+  return state === 'playing' && !!harry.gift && harry.group.visible && harry.l === SKY && !harry.fallen && dazed(harry) && boplist.some(b => b.type === harry.gift.type && b.done);
+}
+function farTree(from) {
+  // A big tree far away from there: best of all one that your wombat can walk to, outside the pandas' land, and with nobody gnawing at it
+  const all = trees.filter(t => fullEnough(t) && Math.hypot(t.c - from.c, t.r - from.r) >= FAR_TREE && !items.some(i => i.inTree && i.c === t.c && i.r === t.r));
+  const reach = withinReach(-1, -1, true), walkTo = t => {
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) {
+      const c = t.c + dc, r = t.r + dr;
+      if (Math.hypot(dc, dr) <= 2.3 && c >= 0 && c < COLS && r >= 0 && r < ROWS && reach[SKY * COLS * ROWS + r * COLS + c] === 1) return true;
+    }
+    return false;
+  };
+  const free = all.filter(t => !claimedAt(t.c, t.r) && walkTo(t)), safe = free.filter(t => !beavers.some(b => wantsTree(b, t)));
+  const list = safe.length ? safe : free, far = t => Math.hypot(t.c - from.c, t.r - from.r), most = Math.max(0, ...list.map(far));
+  return anyOf(list.filter(t => far(t) >= most * 0.7)) || null; // none that is fair: they leave him alone
+}
+function sendSnatcher(q) {
+  if (!canSnatch() || !squirrels.includes(q) || squirrels.some(o => o.robs || o.holding)) return;
+  if (harry.homeward && harry.wary) { // as with the beavers: once on his way home is enough
+    if (harry.wary === 1) { harry.wary = 2; showMessage('This time Harry has put ' + ITEM_CATALOG[harry.gift.type].name + ' in his pocket. Nobody can get at it there'); }
+    return;
+  }
+  if (!farTree(harry)) return;
+  endSquirrelJob(q);
+  Object.assign(q, { robs: frameCount + SNATCH_TIME, wait: 0, nut: false, rush: false });
+}
+function snatch(q) {
+  const home = harry.homeward, tree = farTree(harry), item = tree && takeGift();
+  q.robs = 0;
+  if (!item) return;
+  Object.assign(item, { c: harry.c, r: harry.r, stolen: true });
+  Object.assign(q, { holding: item, tree, since: frameCount, late: frameCount + HAUL_TIME });
+  if (home) harry.wary = 1;
+  sfx('steal');
+  showMessage('A squirrel snatched ' + ITEM_CATALOG[item.type].name + ' out of Harry\'s hand, and it is off to a tree with it!');
+}
+function stashInTree(q) {
+  // On top of the tree. perch: where that is, as seen from the tree, for it may still be growing
+  const item = q.holding, t = q.tree, top = t.mesh.position.clone();
+  q.holding = q.tree = null;
+  top.y += t.height * BLOCK * 1.1;
+  scene.attach(item.mesh);
+  setOpacity(item.mesh, 1);
+  item.mesh.scale.setScalar(1);
+  item.mesh.rotation.set(0, cameraAngle + Math.PI, 0);
+  Object.assign(item, { c: t.c, r: t.r, l: SURFACE, inTree: true, stolen: false, found: true, perch: t.mesh.worldToLocal(nearestTwig(t.mesh, top)) });
+  sfx('drop');
+  showMessage('The squirrel put ' + ITEM_CATALOG[item.type].name + ' on top of a tree. Get next to the trunk, and shake it out with Space');
+  if (!carriedItem && !pouchItem && !(scentItem && scentItem.found)) scentItem = item; // your nose points to it
+}
+function mindLoot(q) {
+  // Every tick: has it been too long, has it been caught, or is its tree gone?
+  if (q.robs && !canSnatch()) { q.robs = 0; endSquirrelJob(q); }
+  if (q.robs && frameCount > q.robs) { endSquirrelJob(q); snatch(q); } // it can't get to him, over water for one: it jumps
+  if (!q.holding) return;
+  const caught = frameCount - q.since > 90 && wombat.l <= SURFACE && aiDistance(q, wombat) <= 1;
+  if (!caught && !trees.includes(q.tree)) { endSquirrelJob(q); q.tree = farTree(harry); }
+  if (caught || !q.tree) {
+    const item = q.holding;
+    endSquirrelJob(q);
+    dropLoot(q);
+    Object.assign(item, ashore(q.c, q.r) || ashore(wombat.c, wombat.r), { l: SKY, lain: -8 });
+    q.tree = null;
+    sfx('drop');
+    showMessage('The squirrel let go of ' + ITEM_CATALOG[item.type].name + '!');
+  } else if (frameCount > q.late) { endSquirrelJob(q); stashInTree(q); } // no way there: it throws it up
+}
+function lootJob(q, open) {
+  if (q.robs) {
+    const way = wayTo(q, besideCells(harry.c, harry.r), open);
+    return way && { what: 'snatch', ...way.goal, time: 0.3, ok: canSnatch, done: () => snatch(q) };
+  }
+  const t = q.tree;
+  if (!wayTo(q, [t], open)) { q.late = Math.min(q.late, frameCount + 4 * 60); return null; }
+  return { what: 'stash', c: t.c, r: t.r, time: 0.6, ok: () => q.tree === t, done: () => stashInTree(q) };
+}
+function holdPerches() {
+  for (const i of items) {
+    if (!i.perch) continue;
+    const t = i.inTree && trees.find(t => t.c === i.c && t.r === i.r);
+    if (!t) { i.perch = null; continue; }
+    const to = t.mesh.localToWorld(i.perch.clone());
+    to.y -= 0.12; // a bit down between the leaves
+    i.mesh.position.lerp(to, 0.12);
+  }
 }
 function createStarMesh() {
   const mesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.13), new THREE.MeshBasicMaterial({ color: '#f2c230' }), 64);
@@ -9541,6 +9671,7 @@ function keepsWaysOpen(c, r) {
 }
 function squirrelJob(q) {
   const open = (c, r) => squirrelMay(q, c, r), now = frameCount, shy = key => (q.shy.get(key) || 0) > now;
+  if (q.robs || q.holding) return lootJob(q, open);
   if (q.nut) {
     // Only where a tree can really grow. If there is no such place just now, it holds on to the acorn and looks again
     const full = q.rush ? seeds.length >= MAX_TREES : enoughTrees(true); // the ones from a felled tree wait in the ground until there is room for them
@@ -9607,8 +9738,10 @@ function updateSquirrels(dt) {
     const old = trees.filter(t => t.size === undefined || t.size >= 1), t = anyOf(old);
     if (t && acorns.length < 5) dropAcorn(t.c, t.r);
   }
+  holdPerches();
   for (const q of squirrels) {
     const open = (c, r) => squirrelMay(q, c, r);
+    mindLoot(q);
     if (!q.leap && !open(q.c, q.r)) { // somebody or something is there now
       endSquirrelJob(q);
       if (someoneAt(q.c, q.r, q) && solidAt(q.c, q.r, SURFACE)) {
@@ -9776,7 +9909,7 @@ function stepRoundObstacles(from, tc, tr, open) {
 
 function checkGameOver() {
   // Lost as soon as something on the list can no longer be delivered. What a thief has in its mouth can still be won back
-  const lost = boplist.find(b => !b.done && !items.some(i => i.type === b.type && !i.delivered && (!i.stolen || i.house || pigs.some(q => q.loot === i) || [...thieves, ...pandas, ...fishes, ...beavers].some(t => t.holding === i))));
+  const lost = boplist.find(b => !b.done && !items.some(i => i.type === b.type && !i.delivered && (!i.stolen || i.house || pigs.some(q => q.loot === i) || [...thieves, ...pandas, ...fishes, ...beavers, ...squirrels].some(t => t.holding === i))));
   if (lost) {
     state = 'gameover';
     sfx('lose');
@@ -11573,10 +11706,12 @@ function getHintText() {
   const thief = robber();
   if (thief) return 'Catch the ' + thief.type + ', it has ' + name(thief.holding) + ': ' + directionsTo({ c: thief.c, r: thief.r, l: SKY });
   if (carriedLog) return logHint();
+  if (carriedCube && prizeInReach()) return '🟢 In reach! Space: put the dirt down and take ' + name(prizeInReach());
   if (carriedCube) return 'Space: drop the dirt cube (drop it in a grass hole to fill it)';
   const near = !carriedItem && itemInReach(), here = near && isWanted(near.type) && !(pouchItem && pouchItem.type === near.type) ? near : null; // no spares
-  if (here && here.inTree) return 'Space: shake ' + name(here) + ' out of the tree';
-  if (here && !here.refused) return 'Space: pick up ' + name(here);
+  if (here && here.inTree) return '🟢 In reach! Space: shake ' + name(here) + ' out of the tree';
+  if (here && !here.found) return '🟢 In reach! Space: pull ' + name(here) + ' out of the dirt';
+  if (here && !here.refused) return '🟢 In reach! Space: pick up ' + name(here);
   const load = carriedItem || pouchItem;
   if (load && !isWanted(load.type)) return name(load) + ' is a spare — ' + (carriedItem ? 'Space to drop it' : 'P to take it out');
   if (load && !(scentItem && !carriedItem)) {
@@ -11684,6 +11819,7 @@ function animate() {
     scentBeacon.position.copy(tracked);
     const pulse = 1.8 + Math.sin(performance.now() / 180) * 0.3;
     scentBeacon.scale.set(pulse, pulse, 1);
+    scentBeacon.material.color.set(scentItem && tracked === scentItem.mesh.position && scentItem === prizeInReach() ? GREEN : GOLD);
     if (sniffLine.visible) {
       const p = sniffLine.geometry.attributes.position;
       p.setXYZ(0, wombat.mesh.position.x, wombat.mesh.position.y + 1, wombat.mesh.position.z);
