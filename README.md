@@ -18,7 +18,7 @@ The 3D models are about 3 MB together. If you start before they have arrived, th
 
 ## How to play
 
-1. Walk about: the wombat smells anything on the BopList that is buried within three blocks of it, down as well as sideways. It then shows through the dirt, at the bottom of a golden shaft that marks where to dig, with one frame for each block down. **When it turns green, you can reach it**: press `Space`, and your wombat pulls it out, even through the last bit of dirt. Press `Q` to sniff out the nearest item from anywhere in the yard; after that your nose needs a minute's rest. The hint at the bottom of the screen says which keys lead there, such as `3×D · 2×W · 4×K (down)`. When you get down to the depth where it lies, you hear three notes, and the hint starts with "🎯 Right depth!": from there on, dig sideways. Your nose also points to things that already lie about in the open.
+1. Walk about: the wombat smells anything on the BopList that is buried within three blocks of it, down as well as sideways. It then shows through the dirt, at the bottom of a golden shaft that marks where to dig, with one frame for each block down. It stays golden for as long as there is dirt over it. **When you have dug it free it glows green**: press `Space` to grab it. (Right next to it, `Space` also pulls it out through the last bit of dirt.) Press `Q` to sniff out the nearest item from anywhere in the yard; after that your nose needs a minute's rest. The hint at the bottom of the screen says which keys lead there, such as `3×D · 2×W · 4×K (down)`. When you get down to the depth where it lies, you hear three notes, and the hint starts with "🎯 Right depth!": from there on, dig sideways. Your nose also points to things that already lie about in the open.
 2. Dig your way to it and pick it up with `Space`.
 3. Drag it back to Harry. Walking up next to him hands it over, and he keeps it in his hand until you bring him the next thing.
 4. Deliver everything on the list to finish the level. Harry does a little dance, your wombat comes and dances along, and the next level begins. After level 8 it goes on for as long as you like, faster and faster.
@@ -32,7 +32,7 @@ If a thief gets out of the yard with something Harry still needs, and there is n
 | `W` / `A` / `S` / `D` or arrows | Walk, or dig sideways when underground. Hold to keep going |
 | `K` or `PgDn` | Dig down / go down a layer |
 | `I` or `PgUp` | Climb or dig up a layer |
-| `Space` | Pick up / drop an item or dirt cube, or shake an item out of a nearby tree. A thing within reach glows green, and always comes before dirt, also when it is still stuck in the earth next to you or you have a dirt cube in your mouth |
+| `Space` | Pick up / drop an item or dirt cube, or shake an item out of a nearby tree. A thing that you have dug free and can reach glows green. Things always come before dirt, also when one is still stuck in the earth next to you or you have a dirt cube in your mouth |
 | `P` | Stash item in pouch / take item out |
 | `Shift` + direction | Push a chain of up to 6 rocks, dirt cubes, or found items |
 | `V` or the View button | Change the view |

@@ -229,7 +229,7 @@
       <p>Harry's treasures are scattered round the yard, and some are buried. Sniff them out, dig them up, and bring everything on his Boplist back to him. Then see him safely to the edge of the yard.</p>
       <p><b>Q</b> sniff for the nearest item &bull; <b>WASD</b> or arrows to walk and dig &bull; <b>K</b> dig down &bull; <b>I</b> climb up &bull; <b>Space</b> pick up and drop</p>
       <p><b>V</b> or the scroll wheel changes the view: overhead, third person behind the wombat, or first person through its eyes. Drag to look around.</p>
-      <p>Come within three blocks of something buried and you smell it: it shows through the dirt, at the bottom of a golden shaft. Dig down there, one block for each frame. When it glows <b>green</b> you can reach it: press <b>Space</b>. <b>Q</b> does the same for things that are further away.</p>
+      <p>Come within three blocks of something buried and you smell it: it shows through the dirt, at the bottom of a golden shaft. Dig down there, one block for each frame. Once you have dug it free it glows <b>green</b>: press <b>Space</b> to grab it. <b>Q</b> does the same for things that are further away.</p>
       <p>When you're underground, the dirt above you turns see-through. Watch out for holes: you and Harry both fall in them. To get him out, get right below him and bump him up.</p>
       <p>The first yard is small and quiet. Each one after it is bigger, and somebody new moves in.</p>
     </div>
@@ -577,9 +577,15 @@ function itemInReach() {
   return near.find(i => isWanted(i.type)) || near[0];
 }
 function prizeInReach() {
-  // The thing on the list that Space would take now: that one glows green. What your wombat has already, it doesn't need twice
+  // The thing on the list that Space would take now, also one that is still in the earth. What your wombat has already, it doesn't need twice
   const i = carriedItem || carriedLog ? null : itemInReach();
   return i && isWanted(i.type) && !(pouchItem && pouchItem.type === i.type) ? i : null;
+}
+function isCovered(i) { return !i.found && !i.inTree; } // still in the earth
+function readyToGrab() {
+  // The same, but only once it is dug free: that one glows green
+  const i = prizeInReach();
+  return i && !isCovered(i) ? i : null;
 }
 function dirtCubeAt(c, r, l) {
   // The top one of a pile, so that nothing is left hanging when it is taken away
@@ -5045,21 +5051,23 @@ function tellDepth() {
   // Digging for something: a clear sign when it gets down (or up) to the depth where that lies
   const i = scentItem, level = !!i && !i.found && !i.inTree && !i.house && wombat.l > SKY && wombat.l === i.l;
   if (!level) { if (!i || i !== depthTold || wombat.l !== i.l) depthTold = null; return; }
-  if (depthTold === i || wombat.moving) return;
+  if (depthTold === i || wombat.moving || prizeInReach()) return; // what it can grab here comes first
   depthTold = i;
-  if (wombat.c === i.c && wombat.r === i.r || prizeInReach() === i) return;
+  if (wombat.c === i.c && wombat.r === i.r) return;
   sfx('level');
   showMessage('You are on its level! ' + ITEM_CATALOG[i.type].name + ' is at this depth. Now dig sideways: ' + directionsTo(i));
 }
-let reachTold = null; // the buried thing that your wombat has been told it can grab
+let reachTold = null, reachDug = true; // the thing that your wombat has been told it is next to, and whether it was dug free by then
 function tellReach() {
-  // A clear sign when it has dug far enough
+  // A clear sign right beside something that is buried, and another one when it is dug free
   const i = prizeInReach();
-  if (!i || i.found) { if (!i || i !== reachTold) reachTold = null; return; }
-  if (reachTold === i) return;
+  if (i && i === reachTold && (reachDug || isCovered(i))) return;
+  const dug = i && i === reachTold, name = i && ITEM_CATALOG[i.type].name;
   reachTold = i;
+  reachDug = !i || !isCovered(i);
+  if (!i || i.found && !dug) return; // it was lying in the open already
   sfx('level');
-  showMessage('You can reach it! Press Space to grab ' + ITEM_CATALOG[i.type].name);
+  showMessage(dug ? 'You dug it out! Press Space to grab ' + name : i.inTree ? 'You can reach it! Press Space to grab ' + name : 'Right next to you: ' + name + '! Dig it out: ' + directionsTo(i));
 }
 function tryMove() {
   const { c: dc, r: dr, l: dl } = wombat.dir;
@@ -5465,7 +5473,7 @@ function useSniff() {
 const NOSE = 3; // how many blocks away, in every direction
 const traces = new Map(); // what shows through the dirt: thing => { group, thing, shaft }
 const shafts = []; // their shapes, by the number of blocks
-const GOLD = '#ffc23d', GREEN = '#4dff7c'; // gold: dig on. Green: Space takes it
+const GOLD = '#ffc23d', GREEN = '#4dff7c'; // gold: dig on. Green: it is dug free, and Space takes it
 let noseScene = null, noseMask = null, shaftMats = null, nearMats = null, glowMap = null;
 
 function inGround(i) { return isLoose(i) && i.l > SKY && !wetAt(i.c, i.r, i.l); }
@@ -5530,7 +5538,7 @@ function makeNose() {
 
 function drawNose() {
   if (state !== 'playing' || isShowtime()) return;
-  const prize = prizeInReach(), shown = scentTargets().filter(i => i === prize || inGround(i) && (i.smelled || i.found || i === scentItem));
+  const prize = readyToGrab(), shown = scentTargets().filter(i => i === prize || inGround(i) && (i.smelled || i.found || i === scentItem));
   traces.forEach((t, i) => {
     if (shown.includes(i)) return;
     t.group.traverse(o => { if (o.material && !Array.isArray(o.material)) o.material.dispose(); });
@@ -5565,7 +5573,8 @@ function drawNose() {
       if (near) mat.emissive.set('#1fd655'); else mat.emissive.copy(own[0]);
       mat.emissiveIntensity = near ? 0.55 + beat * 0.3 : own[1];
     });
-    t.shaft.visible = inGround(i) && (i === scentItem || !i.found && inNose(i));
+    const inside = viewMode === 'first' && i.c === wombat.c && i.r === wombat.r && i.l === wombat.l; // the frame would be all round the camera
+    t.shaft.visible = inGround(i) && !inside && (near || i === scentItem || !i.found && inNose(i));
     if (t.shaft.visible) {
       // From the wombat's own layer to the thing, or from the grass
       const from = Math.max(SURFACE, Math.min(wombat.l, i.l)), to = Math.max(wombat.l, i.l);
@@ -11877,11 +11886,11 @@ function getHintText() {
   const thief = robber();
   if (thief) return 'Catch the ' + thief.type + ', it has ' + name(thief.holding) + ': ' + directionsTo({ c: thief.c, r: thief.r, l: SKY });
   if (carriedLog) return logHint();
-  if (carriedCube && prizeInReach()) return '🟢 In reach! Space: put the dirt down and take ' + name(prizeInReach());
+  if (carriedCube && prizeInReach()) return (readyToGrab() ? '🟢 In reach! ' : '') + 'Space: put the dirt down and take ' + name(prizeInReach());
   if (carriedCube) return 'Space: drop the dirt cube (drop it in a grass hole to fill it)';
   const near = !carriedItem && itemInReach(), here = near && isWanted(near.type) && !(pouchItem && pouchItem.type === near.type) ? near : null; // no spares
   if (here && here.inTree) return '🟢 In reach! Space: shake ' + name(here) + ' out of the tree';
-  if (here && !here.found) return '🟢 In reach! Space: pull ' + name(here) + ' out of the dirt';
+  if (here && !here.found) return '⛏️ Right next to you! Dig out ' + name(here) + ': ' + directionsTo(here) + ' · or Space: pull it out';
   if (here && !here.refused) return '🟢 In reach! Space: pick up ' + name(here);
   const load = carriedItem || pouchItem;
   if (load && !isWanted(load.type)) return name(load) + ' is a spare — ' + (carriedItem ? 'Space to drop it' : 'P to take it out');
@@ -11990,7 +11999,7 @@ function animate() {
     scentBeacon.position.copy(tracked);
     const pulse = 1.8 + Math.sin(performance.now() / 180) * 0.3;
     scentBeacon.scale.set(pulse, pulse, 1);
-    scentBeacon.material.color.set(scentItem && tracked === scentItem.mesh.position && scentItem === prizeInReach() ? GREEN : GOLD);
+    scentBeacon.material.color.set(scentItem && tracked === scentItem.mesh.position && scentItem === readyToGrab() ? GREEN : GOLD);
     if (sniffLine.visible) {
       const p = sniffLine.geometry.attributes.position;
       p.setXYZ(0, wombat.mesh.position.x, wombat.mesh.position.y + 1, wombat.mesh.position.z);
