@@ -369,6 +369,10 @@ const ITEM_CATALOG = {
   stickers:  { name: 'Notebooks of stickers', icon: '🌈', color: '#5b3a94' },
   penmug:    { name: 'Com-Share mug full of old pens', icon: '🖊️', color: '#a8a08a' },
   slides:    { name: 'Box of slides',    icon: '🎞️', color: '#5d6b70' },
+  buttonmaker: { name: 'Button Making Machine', icon: '🔘', color: '#9a2a20' },
+  modem:     { name: '300 Baud Acoustic Coupler Modem', icon: '☎️', color: '#8b8370' },
+  apple3:    { name: 'Apple ///',        icon: '🍏', color: '#a89c80' },
+  cuban:     { name: 'Cuban Sandwich',   icon: '🥪', color: '#a8692c' },
 };
 
 // Every yard is a bit bigger than the one before it, and has somebody new in it.
@@ -390,14 +394,14 @@ const LEVELS = [
       'They take your rocks away, and any treasure they come across. Get right next to a pig and it drops what it has. If it is in a building already, dig away half of the ground under it: it caves in, and everything comes out.',
       'They have a good nose too: now and then one smells a thing in the ground, digs it up, and keeps it.',
       'They dig a trench round what they build, and use any loose dirt they can find. When a building falls down, all of them rush to put it up again.'] }] } },
-  { name: 'Under the Porch', cols: 21, rows: 18, deep: 5, items: ['computer','fiddle','notepads','checkbook'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
+  { name: 'Under the Porch', cols: 21, rows: 18, deep: 5, items: ['computer','fiddle','notepads','cuban'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
     rocks: 7, trees: [4, 5], boulders: [2, 3], thieves: [], harryLeaves: false, pigs: true,
     intro: { title: 'A bigger yard', text: [
       'Nobody new this time, but there are <b>four</b> things on Harry\'s list now, and more places to look.',
       '<b>Up in the trees:</b> one of his things hangs from a branch. Stand right beside the trunk, or right under it, and press <b>Space</b> to shake it loose.',
       '<b>Spares:</b> some things are there twice. Harry wants only one of each.',
       '<b>Boulders:</b> nobody can move those. Dig round them, or dig the ground away under one and it drops.'] } },
-  { name: 'The Old Oaks', cols: 23, rows: 19, deep: 5, items: ['monitor','record','stuffbox','slides'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
+  { name: 'The Old Oaks', cols: 23, rows: 19, deep: 5, items: ['buttonmaker','record','stuffbox','slides'], surface: 1, hanging: 1, buried: [2, 4], spares: 0.4,
     rocks: 8, trees: [4, 5], boulders: [2, 4], thieves: [], harryLeaves: false, pigs: true, squirrels: true,
     intro: { title: 'Squirrels in the trees', who: [{ shape: ['squirrel'], name: 'The squirrels', does: [
       'They live in the trees, and climb over walls. But whoever comes near their tree may get an acorn thrown at them, and a hit leaves you seeing stars for ten seconds. Keep moving.',
@@ -406,7 +410,7 @@ const LEVELS = [
       'Trees drop acorns now, and the squirrels bury them where a new tree can grow. After a minute a sprout comes up, and after five it is full-grown and a new squirrel moves in.',
       'When a beaver fells a tree, three acorns fall, and all the squirrels hurry to plant them.',
       'Tree roots go two levels down, and no wombat gets through them.'] }] } },
-  { name: 'Down the Gully', cols: 25, rows: 20, deep: 6, items: ['radio','banjo','floppy','penmug','cassette'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
+  { name: 'Down the Gully', cols: 25, rows: 20, deep: 6, items: ['radio','banjo','modem','penmug','cassette'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
     rocks: 10, trees: [5, 7], boulders: [3, 5], thieves: [], harryLeaves: false, pigs: true, squirrels: true, beavers: true,
     intro: { title: 'Here come the beavers', who: [
       { shape: ['beaver'], name: 'The beavers', does: [
@@ -418,20 +422,20 @@ const LEVELS = [
         '<b>Logs:</b> take one from a pile or a dam with <b>Space</b>, and lay it across the water with <b>Space</b> for a bridge.',
         '<b>Raft:</b> build one at the water with <b>B</b>, from 2 wooden or 6 bamboo logs. Push Harry onto it, climb on, and steer it across. After 10 seconds the beavers come for it, and then you have 5 more. If it sinks, they get what Harry has in his hand.'] },
       { shape: ['fish'], name: 'The fish', does: ['They turn up when a pond gets big enough. What lies right beside the water they bring to the beavers\' dam, and also what the beavers leave floating.'] }] } },
-  { name: 'The Back Fence', cols: 27, rows: 21, deep: 6, items: ['computer','mouse','stickers','printer','record'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
+  { name: 'The Back Fence', cols: 27, rows: 21, deep: 6, items: ['apple3','mouse','stickers','printer','record'], surface: 1, hanging: 1, buried: [2, 5], spares: 0.4,
     rocks: 12, trees: [6, 8], boulders: [3, 5], thieves: ['kangaroo','emu'], harryLeaves: true, pigs: true, squirrels: true, beavers: true,
     intro: { title: 'Thieves over the fence', who: [{ shape: ['kangaroo', 'emu'], name: 'The kangaroo and the emu', does: [
       'Harry goes for a walk now and then. Once he has been given the first thing on his list, they come over the edge of the yard whenever he is gone, for whatever you have dug up and left lying.',
       'Get right next to a thief and it lets go. If it gets away with the last one of something Harry needs, you have to start the level again.',
       'Call Harry back with <b>R</b>, keep things in your pouch with <b>P</b>, or block the way with poop (<b>E</b>): only a wombat gets through its own.'] }] } },
-  { name: 'The Bamboo Grove', cols: 29, rows: 22, deep: 7, items: ['monitor','notepads','keyboard','slides','stuffbox'], surface: 1, hanging: 1, buried: [2, 6], spares: 0.4,
+  { name: 'The Bamboo Grove', cols: 29, rows: 22, deep: 7, items: ['monitor','notepads','modem','slides','apple3'], surface: 1, hanging: 1, buried: [2, 6], spares: 0.4,
     rocks: 14, trees: [6, 8], boulders: [4, 6], thieves: ['panda','kangaroo','emu'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true, nose: 20, stays: [70, 100], waits: 60,
     intro: { title: 'The pandas want the yard', who: [{ shape: ['panda'], name: 'The pandas', does: [
       'They fence the yard off with bamboo, piece by piece. What they own turns dark green, and the more it is, the more pandas there are. The roots go down to the bedrock, so you can\'t dig under it.',
       'They swim, they climb walls, they push dirt into your holes, they fill in any water on their land, and they carry your finds home to their land.',
       '<b>Ramps:</b> face the bamboo with a log and press <b>Space</b>. A ramp or a bridge takes 3 bamboo logs or 1 wooden one. One ramp goes 2 blocks up, and tall bamboo takes more. Harry can\'t jump down more than 1 block, so he may need one on the other side too.',
       'They can\'t stand ramps. A minute after you have put the last log in it, and as soon as nobody is near it, they take a ramp apart and stack the logs in a corner of their land. While you are behind the fence they leave it alone.'] }] } },
-  { name: 'The Whole Yard', cols: 32, rows: 24, deep: 8, items: ['radio','penmug','checkbook','banjo','fiddle','stickers'], surface: 1, hanging: 2, buried: [2, 7], spares: 0.4,
+  { name: 'The Whole Yard', cols: 32, rows: 24, deep: 8, items: ['radio','penmug','checkbook','buttonmaker','cuban','stickers'], surface: 1, hanging: 2, buried: [2, 7], spares: 0.4,
     rocks: 18, trees: [7, 9], boulders: [4, 7], thieves: ['panda','kangaroo','emu','tassie'], harryLeaves: true, pigs: true, squirrels: true, beavers: true, pandas: true, nose: 20, stays: [70, 100], waits: 60,
     intro: { title: 'The whole yard', who: [{ shape: ['tassie'], name: 'The Tasmanian devil', does: [
       'One more thief comes over the fence with the kangaroo and the emu when Harry is away.'] }], text: [
@@ -1253,6 +1257,7 @@ function createScentBeacon() {
   const g = cv.getContext('2d');
   g.strokeStyle = '#fff'; g.lineWidth = 6; // it gets its colour in animate()
   g.beginPath(); g.arc(32, 32, 26, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#fff';
   g.beginPath(); g.arc(32, 32, 8, 0, Math.PI * 2); g.fill();
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, fog: false }));
   sprite.renderOrder = 51;
@@ -1533,7 +1538,7 @@ const HOLD = {
   flat: { size: 0.75, hand: [[-0.1, -0.06, 0.05], [1.3, Math.PI, 0]], back: [[0, 0.95, -0.42], [-1.45, 0, 0]] },
   long: { size: 1.7, hand: [[-0.42, -0.1, -0.05], [Math.PI / 2, Math.PI / 2 + 0.35, 0]], back: [[0, 0.9, -0.42], [-1.45, 0, 0.5]] }
 };
-const HOLD_LIKE = { banjo: 'long', fiddle: 'long', computer: 'box', monitor: 'box', printer: 'box', radio: 'box', stuffbox: 'box', notepads: 'box', penmug: 'box', slides: 'box' }; // the others are flat
+const HOLD_LIKE = { banjo: 'long', fiddle: 'long', computer: 'box', monitor: 'box', printer: 'box', radio: 'box', stuffbox: 'box', notepads: 'box', penmug: 'box', slides: 'box', buttonmaker: 'box', modem: 'box', apple3: 'box', cuban: 'box' }; // the others are flat
 function outOfPouch() { return viewMode === 'first' ? cellSpot(wombat.c, wombat.r, wombat.l).add(sideOfWombat()) : mouthOf(wombat); } // not right in front of the camera
 function giveToHarry(item) {
   if (harry.gift) harry.gift.mesh.parent.remove(harry.gift.mesh);
@@ -2546,6 +2551,172 @@ SHAPES.slides = () => {
   film.material.map.anisotropy = 8;
   group.add(film);
   group.userData.handle = [0, 0.25, D / 2 + 0.09];
+  return group;
+};
+
+SHAPES.buttonmaker = () => {
+  // A press for making badges: a heavy foot, a post at the back with a long lever, and a ram that comes down on the badge in the die
+  const group = new THREE.Group(), parts = [], at = piecesAt(parts), flat = Math.PI / 2, red = '#9a2a20', deep = '#6e1c15', steel = '#96938b', dark = '#2b2a29', wood = '#7a5230';
+  parts.push([computerBox(0.94, 0.11, 1.14, 0.03), red, 0, 0.085, 0], [box(0.8, 0.012, 0.52), deep, 0, 0.143, -0.24]);
+  for (const x of [-0.37, 0.37]) for (const z of [-0.46, 0.46]) parts.push([tube(0.06, 0.05, 0.04, 10), dark, x, 0.02, z]);
+  for (const s of [-1, 1]) parts.push([slab([[-0.16, 0], [0.16, 0], [0.11, 0.42], [0.1, 0.98], [-0.05, 1.02], [-0.1, 0.9], [-0.09, 0.42]], 0.05), red, s * 0.13, 0.13, 0.28, 0, -flat]); // the post: two plates
+  parts.push([box(0.21, 0.5, 0.1), deep, 0, 0.38, 0.29], [box(0.24, 0.2, 0.52), red, 0, 0.8, 0.04]);
+  parts.push([tube(0.12, 0.12, 0.26, 18), red, 0, 0.78, -0.2], [tube(0.065, 0.065, 0.5, 14), steel, 0, 0.72, -0.2], [tube(0.19, 0.19, 0.07, 24), steel, 0, 0.49, -0.2], [tube(0.17, 0.19, 0.03, 24), '#75736d', 0, 0.44, -0.2]);
+  // The lever, up, with a wooden grip
+  parts.push([tube(0.035, 0.035, 0.42, 10), steel, 0, 0.95, 0.27, 0, 0, flat]);
+  for (const s of [-1, 1]) parts.push([tube(0.055, 0.055, 0.03, 6), dark, s * 0.2, 0.95, 0.27, 0, 0, flat]);
+  const lever = at([0, 0.95, 0.27], -0.62, 0, 0);
+  lever(box(0.08, 0.075, 0.5), red, 0, 0.02, -0.22); lever(tube(0.032, 0.032, 0.4, 10), steel, 0, 0.02, -0.6, [flat, 0, 0]);
+  lever(tube(0.06, 0.05, 0.3, 14), wood, 0, 0.02, -0.86, [flat, 0, 0]); lever(ball(0.066, 12), wood, 0, 0.02, -1.0);
+  // The die with a badge in it, and finished ones all round
+  parts.push([tube(0.24, 0.26, 0.05, 28), steel, 0, 0.17, -0.24], [tube(0.2, 0.2, 0.03, 28), '#75736d', 0, 0.205, -0.24]);
+  const badges = [[0, 0.222, -0.24, 0.17, 0, '#c4930f', g => { // a smile
+    g.fillStyle = '#2a1c08'; g.beginPath(); g.ellipse(74, 76, 11, 20, 0, 0, 7); g.ellipse(126, 76, 11, 20, 0, 0, 7); g.fill();
+    g.strokeStyle = '#2a1c08'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.arc(100, 100, 56, 0.35, 2.79); g.stroke();
+  }], [0.33, 0.165, -0.43, 0.13, 0.3, '#2f5f8f', g => { g.fillText('I ❤️', 100, 78, 150); g.fillText('HARRY', 100, 132, 150); }],
+    [-0.33, 0.165, -0.42, 0.13, -0.25, '#2f7a3a', g => { g.fillText('DIG', 100, 78, 150); g.fillText('IT!', 100, 132, 150); }],
+    [0.34, 0.165, -0.1, 0.12, -0.3, '#a8336a', g => { g.font = '100px sans-serif'; g.fillText('🪕', 100, 106); }]];
+  for (const [x, y, z, r, turn, hex, draw] of badges) {
+    parts.push([tube(r * 0.86, r, 0.035, 26), hex, x, y, z]);
+    const face = decal(r * 1.72, r * 1.72, (g, w, h) => {
+      g.scale(w / 200, h / 200);
+      g.beginPath(); g.arc(100, 100, 99, 0, 7); g.clip();
+      g.fillStyle = hex; g.fillRect(0, 0, 200, 200);
+      g.fillStyle = '#d5cfbf'; g.font = 'bold 56px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      draw(g);
+    }, 700);
+    face.geometry = new THREE.CircleGeometry(r * 0.86, 26);
+    face.position.set(x, y + 0.02, z);
+    face.rotation.set(-flat, 0, Math.PI + turn);
+    group.add(face);
+  }
+  for (const [x, z] of [[-0.32, -0.12], [-0.27, -0.17]]) parts.push([tube(0.11, 0.11, 0.014, 22), steel, x, 0.158 + (x + 0.32) * 0.3, z]); // blanks
+  const plate = decal(0.5, 0.1, (g, w, h) => {
+    g.fillStyle = '#b0a998'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#2b2a29'; g.font = 'bold ' + h * 0.62 + 'px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('BUTTON MAKER', w / 2, h * 0.54, w * 0.9);
+  }, 500);
+  plate.position.set(0, 0.085, -0.5715);
+  plate.rotation.y = Math.PI;
+  group.add(plate);
+  parts.push(...computerCable([[0, 0.3, 0.33], [0, 0.32, 0.46], [0, 0.3, 0.6]], '#a88a58'));
+  group.add(solid(parts));
+  group.userData.handle = [0, 0.3, 0.6];
+  return group;
+};
+
+SHAPES.modem = () => {
+  // A telephone modem from before there were plugs for it: the receiver lies with both its ends in two rubber cups, and they whistle at each other
+  const group = new THREE.Group(), parts = [], rubber = '#242325', shell = '#8b8370', dark = '#3a352c', phone = '#a39a84', flat = Math.PI / 2, W = 1.36, H = 0.25, D = 0.66;
+  parts.push([computerBox(W, H, D, 0.05), shell, 0, H / 2 + 0.04, 0], [computerBox(W + 0.02, 0.08, D + 0.02, 0.02), dark, 0, 0.08, 0]);
+  for (const x of [-0.55, 0.55]) for (const z of [-0.24, 0.24]) parts.push([tube(0.05, 0.045, 0.05, 10), rubber, x, 0.02, z]);
+  const top = H + 0.04, cup = [[0.15, 0.02], [0.17, 0.13], [0.215, 0.17], [0.24, 0.16], [0.245, 0.11], [0.225, 0.05], [0.25, 0]].map(p => new THREE.Vector2(...p));
+  for (const s of [-1, 1]) {
+    const x = s * 0.4;
+    parts.push([new THREE.LatheGeometry(cup.slice().reverse(), 26), rubber, x, top, 0.04], [tube(0.16, 0.16, 0.02, 20), '#111', x, top + 0.03, 0.04]);
+    // One end of the receiver, in its cup
+    parts.push([tube(0.175, 0.16, 0.15, 24), phone, x, top + 0.2, 0.04], [new THREE.SphereGeometry(0.175, 24, 8, 0, Math.PI * 2, 0, flat), phone, x, top + 0.275, 0.04, 0, 0, 0, 1, 0.45, 1]);
+  }
+  parts.push([computerSkin([[-0.4, 0.17, 0.13, 0, 0.05], [-0.3, 0.16, 0.13, 0.085, 0.05], [-0.16, 0.15, 0.12, 0.125, 0.05], [0, 0.15, 0.12, 0.135, 0.05], [0.16, 0.15, 0.12, 0.125, 0.05], [0.3, 0.16, 0.13, 0.085, 0.05], [0.4, 0.17, 0.13, 0, 0.05]]), phone, 0, top + 0.31, 0.04, 0, flat]);
+  // The curly cord, from the mouthpiece round to the back
+  const curl = Array.from({ length: 120 }, (_, i) => { const u = i / 119, a = i * 0.95; return [0.58 + 0.13 * Math.sin(u * Math.PI) + Math.cos(a) * 0.033, top + 0.2 - u * 0.33 + Math.sin(a) * 0.033, 0.04 + u * 0.36]; });
+  parts.push([bend(curl, 0.012, 330), phone]);
+  // Switches and lamps at the front
+  const front = -D / 2;
+  parts.push([box(W - 0.16, 0.14, 0.012), dark, 0, 0.185, front - 0.002]);
+  for (const [i, hex] of ['#ff5a32', '#ff5a32', '#5a1a10', '#4dff7a'].entries()) parts.push([ball(0.019, 8), hex, -0.24 - i * 0.1, 0.165, front - 0.01]);
+  for (const x of [0.5, 0.36]) parts.push([box(0.075, 0.05, 0.014), '#111', x, 0.165, front - 0.01], [box(0.03, 0.04, 0.045), '#b0a998', x + 0.012, 0.165, front - 0.025]);
+  parts.push(...computerCable([[-0.1, 0.15, D / 2 - 0.02], [-0.05, 0.16, D / 2 + 0.07], [0, 0.14, D / 2 + 0.17]]));
+  group.add(solid(parts));
+  const words = decal(W - 0.16, 0.14, (g, w, h) => {
+    g.scale(w / 1200, h / 140);
+    g.fillStyle = '#c9c0a8'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 62px Helvetica, Arial, sans-serif'; g.fillText('300 BAUD', 560, 66, 330);
+    g.font = 'bold 30px Helvetica, Arial, sans-serif';
+    ['CAR', 'RXD', 'TXD', 'PWR'].forEach((t, i) => g.fillText(t, 840 + i * 100, 32));
+    g.fillText('ORIG', 100, 32); g.fillText('FULL', 240, 32); g.fillText('ACOUSTIC COUPLER', 560, 118, 330);
+  }, 500);
+  words.position.set(0, 0.185, front - 0.0095);
+  words.rotation.y = Math.PI;
+  group.add(words);
+  group.userData.handle = [0, 0.14, D / 2 + 0.17];
+  return group;
+};
+
+SHAPES.apple3 = () => {
+  // Low and wide, with the keyboard built in and the disk drive on the typist's right, and its own monitor on top
+  const group = new THREE.Group(), parts = [], beige = '#a89c80', trim = '#857a62', dark = '#2c2b2d', keys = '#5a4a38', light = '#8a795c', W = 1.44;
+  parts.push([slab([[-0.68, 0.05], [0.56, 0.05], [0.56, 0.4], [-0.2, 0.4], [-0.25, 0.235], [-0.68, 0.13]], W - 0.04, 0.02), beige, 0, 0, 0, 0, -Math.PI / 2], [box(W - 0.1, 0.05, 1.14), dark, 0, 0.03, -0.05]);
+  // slab() lies along x: turned, its outline runs from the keyboard at -Z to the back
+  const slope = Math.atan2(0.105, 0.43), at = piecesAt(parts), deck = at([0, 0.2025, -0.465], -slope, 0, 0);
+  deck(box(1.2, 0.012, 0.37), dark, 0.04, 0, 0);
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 12; i++) deck(box(0.066, 0.034, 0.066), i < 1 || i > 10 ? light : keys, 0.56 - i * 0.075 - row % 2 * 0.02, 0.018, 0.125 - row * 0.08);
+  for (let row = 0; row < 4; row++) for (let i = 0; i < 3; i++) deck(box(0.066, 0.034, 0.066), light, -0.36 - i * 0.075, 0.018, 0.125 - row * 0.08);
+  deck(box(0.5, 0.03, 0.05), keys, 0.16, 0.018, -0.17);
+  // The drive, in the face above the keyboard
+  const face = at([0, 0.32, -0.245], 0.29, 0, 0);
+  face(box(0.5, 0.125, 0.02), dark, -0.38, 0, 0); face(box(0.42, 0.018, 0.02), '#0d0d0f', -0.38, 0.015, -0.006); face(box(0.1, 0.05, 0.03), '#5b5a58', -0.38, 0.015, -0.012); face(box(0.03, 0.016, 0.02), '#e2452c', -0.57, -0.035, -0.006);
+  for (let i = 0; i < 12; i++) parts.push([box(0.045, 0.012, 0.28), '#4a443a', -0.55 + i * 0.1, 0.421, 0.4]);
+  // The monitor
+  const lean = [0.05, 0.82, 0.12];
+  parts.push([box(0.9, 0.05, 0.5), trim, 0, 0.43, 0.1]);
+  parts.push(...computerLean([
+    [computerSkin([[-0.33, 0.9, 0.62, 0, 0.06], [-0.35, 0.98, 0.7, 0, 0.05], [-0.33, 1.02, 0.74, 0, 0.05], [0.02, 1.02, 0.74, 0, 0.05], [0.02, 0.98, 0.7, 0, 0.05], [0.34, 0.8, 0.58, -0.02, 0.05], [0.36, 0.74, 0.52, -0.02, 0.05]]), beige],
+    [computerBox(0.76, 0.6, 0.05, 0.02), '#4a443a', 0.08, 0, -0.335], ...[0.2, 0.08].map(y => [tube(0.034, 0.03, 0.04, 12), dark, -0.405, y, -0.36, Math.PI / 2]), [box(0.05, 0.03, 0.02), '#4dff7a', -0.405, -0.24, -0.35],
+    ...[-3, -2, -1, 0, 1, 2, 3].map(i => [box(0.05, 0.02, 0.2), '#3b362e', i * 0.1, 0.314, 0.17, 0.245])
+  ], lean));
+  parts.push(...computerPlug(0.22, 0.57));
+  group.add(solid(parts));
+  const screen = computerGlass(0.68, 0.52, 0.045, 0.8, 0, -0.366, lean, (g, w, h) => {
+    g.fillStyle = '#07150d'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#4dff7a'; g.font = 'bold ' + h * 0.15 + 'px monospace';
+    ['APPLE ///', 'SOS 1.3', '', ')RUN BURROW', ')_'].forEach((line, i) => g.fillText(line, w * 0.1, h * (0.22 + i * 0.165), w * 0.8));
+  });
+  screen.position.x = 0.08;
+  group.add(screen);
+  const badge = decal(0.48, 0.11, (g, w, h) => {
+    g.fillStyle = '#5a4a38'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#d0c8b4'; g.font = 'bold ' + h * 0.8 + 'px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('apple ///', w / 2, h * 0.5, w * 0.9);
+  }, 500);
+  badge.position.set(0.36, 0.322, -0.252);
+  badge.rotation.set(0.29, Math.PI, 0);
+  group.add(badge);
+  group.userData.handle = [0, 0.19, 0.73];
+  return group;
+};
+
+SHAPES.cuban = () => {
+  // Pressed flat and cut in two at a slant, so that you see what is in it: pork, ham, Swiss cheese, pickles, and mustard. On a board, with a string through its hole
+  const group = new THREE.Group(), parts = [], at = piecesAt(parts), flat = Math.PI / 2, crust = '#a8692c', grill = '#5e3412', crumb = '#c2a671';
+  const board = [[-0.6, -0.5], [0.6, -0.5], [0.66, -0.44], [0.66, 0.36], [0.6, 0.42], [0.16, 0.42], [0.11, 0.48], [0.11, 0.66], [0.06, 0.71], [-0.06, 0.71], [-0.11, 0.66], [-0.11, 0.48], [-0.16, 0.42], [-0.6, 0.42], [-0.66, 0.36], [-0.66, -0.44]];
+  parts.push([slab(board, 0.05, 0.008), '#6b4526', 0, 0.035, 0, flat]);
+  parts.push([box(1.12, 0.006, 0.78), '#b3ad9c', 0, 0.072, -0.03, 0, 0.12]); // paper
+  // y runs away from the cut: a slanted end, and a round one. more: how far it sticks out
+  const shape = (more = 0) => {
+    const w = 0.235 + more, points = [[w, -0.3 - more], [-w, -0.12 - more]];
+    for (let i = 0; i <= 10; i++) { const a = Math.PI - i * Math.PI / 10; points.push([Math.cos(a) * w, 0.24 + Math.sin(a) * (0.2 + more)]); }
+    return points;
+  };
+  const half = (place, ...turn) => {
+    const put = at(place, ...turn), lay = (more, thick, y, hex, bevel = 0, x = 0, z = 0, spin = 0) => put(slab(shape(more), thick, bevel), hex, x, y, z, [flat, 0, spin]);
+    lay(-0.03, 0.07, 0.05, crust, 0.022); lay(-0.012, 0.016, 0.1, crumb);
+    lay(0.006, 0.03, 0.123, '#8a5d3c', 0, 0.004); lay(-0.004, 0.022, 0.149, '#9c7450', 0, -0.006); // pork
+    lay(0.014, 0.016, 0.168, '#b0606a', 0, 0.006); lay(0.02, 0.014, 0.184, '#c07a80', 0, -0.008, -0.008, 0.02); // ham
+    lay(0.022, 0.018, 0.201, '#c9ad5a', 0, 0.004, -0.006, -0.02); // cheese
+    for (const [x, z] of [[-0.14, -0.14], [0.01, -0.2], [0.15, -0.25], [-0.2, 0.06], [0.2, 0.02], [0.19, 0.22], [-0.19, 0.24]]) put(tube(0.07, 0.07, 0.022, 14), '#5f7a2a', x, 0.22, z + 0.005);
+    lay(-0.014, 0.014, 0.232, '#b88a10'); // mustard
+    lay(-0.012, 0.016, 0.246, crumb); lay(-0.03, 0.06, 0.294, crust, 0.022);
+    for (let i = 0; i < 5; i++) put(box(0.37, 0.006, 0.026), grill, 0, 0.3475, -0.06 + i * 0.085, [0, 0.36, 0]); // the marks of the press
+    for (const s of [-1, 1]) put(ball(0.022, 8), '#b88a10', s * 0.09 + 0.02, 0.222, -0.205 - s * 0.035, [0, 0, 0], 1, 1.5, 0.8); // it runs out
+    put(tube(0.008, 0.008, 0.3, 6), '#c2a671', 0, 0.45, 0.06); put(ball(0.05, 12), '#5f7030', 0, 0.5, 0.06, [0, 0, 0], 1, 1.25, 1); put(ball(0.018, 8), '#a8392c', 0, 0.558, 0.06);
+  };
+  half([0.29, 0.075, -0.06], 0, 0.1, 0);
+  half([-0.29, 0.075, -0.02], 0, -0.16, 0);
+  for (const [x, z] of [[0.02, -0.4], [0.5, -0.42], [-0.45, -0.38], [-0.02, 0.34]]) parts.push([ball(0.016, 6), crust, x, 0.085, z]); // crumbs
+  parts.push([tube(0.035, 0.035, 0.07, 12), '#2a1a0c', 0, 0.036, 0.62], [bend([[0, 0.07, 0.62], [0, 0.13, 0.66], [0, 0.11, 0.74], [0, 0.06, 0.8]], 0.02, 12), '#a88a58'], [ball(0.046, 8), '#a88a58', 0, 0.06, 0.8]);
+  group.add(solid(parts));
+  group.userData.handle = [0, 0.06, 0.8];
   return group;
 };
 
